@@ -7,6 +7,19 @@ change notes on JetBrains Marketplace.
 
 ## [Unreleased]
 
+### Security
+
+- A spec with a very long run of spaces inside a heading could freeze the IDE while it was parsed. Parsing is now
+  linear in the line length.
+- Item titles and file names are escaped before they're shown in dialogs, so a spec from an untrusted repository
+  can't inject HTML into them.
+- Release builds: GitHub Actions are pinned to commit SHAs, the build job's token is read-only, release tags must be
+  on `main`, signing runs without a Gradle cache, and the Gradle distribution is checked against its SHA-256.
+
+### Changed
+
+- The spec's document is no longer looked up on every keystroke in any editor, only checked by identity.
+
 ## [0.1.0] - 2026-12-01
 
 First public release.

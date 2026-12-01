@@ -337,4 +337,23 @@ class SpecEngineTest {
         assertTrue("took $ms ms", ms < 100)
         assertTrue(doc.allItems().first { it.isCheckbox }.style is ItemStyle.Checkbox)
     }
+
+    @Test fun `heading titles drop trailing whitespace and still round-trip`() {
+        val text = "## Epic: Billing \t \n#\t\n### Feature: Pay  \n"
+        val doc = SpecParser.parse(text)
+        assertEquals(listOf("Billing", "", "Pay"), doc.allItems().map { it.title }.toList())
+        assertEquals(text, SpecSerializer.serialize(doc))
+    }
+
+    /** A hostile spec must not freeze the IDE: a long whitespace run inside a heading once made its regex quadratic. */
+    @Test fun `pathological long lines parse in linear time`() {
+        val heading = "# a" + " ".repeat(40_000) + "b" // ~9 s with the old regex
+        val task = "- [ ] " + "Task: ".repeat(20_000) + " \t".repeat(20_000) + "x"
+        val text = "$heading\n$task\n" + "  ".repeat(100_000) + "\n"
+        val start = System.nanoTime()
+        val doc = SpecParser.parse(text)
+        val ms = (System.nanoTime() - start) / 1_000_000
+        assertEquals(text, SpecSerializer.serialize(doc))
+        assertTrue("took $ms ms", ms < 500)
+    }
 }

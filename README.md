@@ -122,7 +122,7 @@ variables:
 2. Sign and check locally:
    ```bash
    export CERTIFICATE_CHAIN_FILE=~/.kwk-signing/chain.crt PRIVATE_KEY_FILE=~/.kwk-signing/private.pem
-   export PRIVATE_KEY_PASSWORD='…'
+   read -rs PRIVATE_KEY_PASSWORD && export PRIVATE_KEY_PASSWORD   # prompts without echo; keeps it out of shell history
    ./gradlew signPlugin verifyPluginSignature   # -> build/distributions/SpecToToDoList-<version>-signed.zip
    ```
 3. On [plugins.jetbrains.com](https://plugins.jetbrains.com), create the **Kode With Kevin** vendor (organization)
@@ -142,7 +142,8 @@ Every version can be uploaded only once. Don't create a GitHub Release for the v
 (`0.1.0`); the first automated release must be a new version such as `0.1.1`.
 
 1. Move the `[Unreleased]` notes in `CHANGELOG.md` under the new version and bump `pluginVersion`.
-2. Merge to `main` and publish a GitHub Release tagged `v<pluginVersion>` (e.g. `v0.2.0`).
+2. Merge to `main` and publish a GitHub Release tagged `v<pluginVersion>` (e.g. `v0.2.0`) on a commit on `main`;
+   the workflow refuses tags anywhere else.
 3. The [Release workflow](.github/workflows/release.yml) tests, verifies, signs and publishes it, then attaches the
    signed zip to the GitHub Release. Run it by hand (Actions → Release → Run workflow) for a dry run that signs
    without uploading. A manual run with **publish** ticked is allowed only from `main`.
