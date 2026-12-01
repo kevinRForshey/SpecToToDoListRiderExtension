@@ -1,0 +1,30 @@
+<idea-plugin>
+    <id>com.spectotodolist</id>
+    <name>Spec To ToDo List</name>
+    <vendor>SpecToToDoList</vendor>
+    <description><![CDATA[
+    <p>Turns a Markdown spec into an interactive ToDo list grouped by Epic, Feature, Story, Task, Bug and more.</p>
+    <ul>
+      <li>Headings (<code>## Epic: Billing</code>) become groups; GFM task-list lines (<code>- [ ] Task: …</code>) become checkable items.</li>
+      <li>Check and uncheck items, add, edit, delete and reorder them.</li>
+      <li>Save writes the changes back into the spec with minimal, undoable edits.</li>
+    </ul>
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <toolWindow id="Spec ToDo" anchor="right" icon="/icons/specTodo.svg"
+                    factoryClass="com.spectotodolist.ui.SpecToDoToolWindowFactory"/>
+    </extensions>
+
+    <actions>
+        <action id="SpecToDo.OpenAsToDoList" class="com.spectotodolist.actions.OpenSpecAsToDoAction"
+                text="Open as ToDo List" description="Show this Markdown spec in the Spec ToDo tool window"
+                icon="/icons/specTodo.svg">
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+            <add-to-group group-id="EditorTabPopupMenu" anchor="last"/>
+            <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+        </action>
+    </actions>
+</idea-plugin>
