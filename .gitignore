@@ -5,3 +5,9 @@ build/
 *.iml
 out/
 .kotlin/
+
+# Plugin signing material: never commit (see README "Signing and publishing")
+*.pem
+*.key
+*.crt
+.signing/

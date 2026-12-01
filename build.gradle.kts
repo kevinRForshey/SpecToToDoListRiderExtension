@@ -53,6 +53,25 @@ intellijPlatform {
             create(IntelliJPlatformType.IntellijIdea, providers.gradleProperty("ideTestVersion"))
         }
     }
+    // Plugin signing (`./gradlew signPlugin`, also run by publishPlugin). JetBrains Marketplace requires signed
+    // plugins. Nothing secret lives in the repo: provide either the PEM contents (CI secrets) or paths to the PEM
+    // files (local), plus the private key's password. See README "Signing and publishing".
+    signing {
+        certificateChain = providers.environmentVariable("CERTIFICATE_CHAIN")
+        privateKey = providers.environmentVariable("PRIVATE_KEY")
+        certificateChainFile = layout.projectDirectory.file(providers.environmentVariable("CERTIFICATE_CHAIN_FILE"))
+        privateKeyFile = layout.projectDirectory.file(providers.environmentVariable("PRIVATE_KEY_FILE"))
+        password = providers.environmentVariable("PRIVATE_KEY_PASSWORD")
+    }
+    // Upload to JetBrains Marketplace (`./gradlew publishPlugin`). Token: Marketplace profile -> My Tokens.
+    // A pre-release version such as 0.2.0-beta.1 goes to the "beta" channel; plain versions go to the default
+    // (stable) channel. The very first upload of a new plugin must be done by hand on the Marketplace website.
+    publishing {
+        token = providers.environmentVariable("PUBLISH_TOKEN")
+        channels = providers.gradleProperty("pluginVersion").map { version ->
+            listOf(version.substringAfter('-', "").substringBefore('.').ifEmpty { "default" })
+        }
+    }
     pluginConfiguration {
         version = providers.gradleProperty("pluginVersion")
         // Change notes (Marketplace "What's New") come from CHANGELOG.md: the section for the current version, or
@@ -125,6 +144,11 @@ val screenshots by intellijPlatformTesting.testIde.registering {
 
 tasks.test {
     exclude("**/ide/**", "**/screenshots/**")
+}
+
+// verifyPluginSignature checks the zip that signPlugin produces.
+tasks.verifyPluginSignature {
+    dependsOn(tasks.signPlugin)
 }
 
 tasks.check {

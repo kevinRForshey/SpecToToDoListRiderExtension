@@ -99,6 +99,53 @@ Change notes for JetBrains Marketplace come from `CHANGELOG.md`, from the sectio
 `gradle.properties` (or `[Unreleased]` if there is no such section). Write entries under `[Unreleased]` as you go,
 then rename that section to the version when you release it.
 
+### Signing and publishing
+
+JetBrains Marketplace only accepts signed plugins. The build signs with `./gradlew signPlugin` and uploads with
+`./gradlew publishPlugin` (which signs first). No keys or tokens live in the repo; they come from environment
+variables:
+
+| Variable | What it is |
+|---|---|
+| `CERTIFICATE_CHAIN_FILE` or `CERTIFICATE_CHAIN` | Path to `chain.crt`, or its contents (CI) |
+| `PRIVATE_KEY_FILE` or `PRIVATE_KEY` | Path to `private.pem`, or its contents (CI) |
+| `PRIVATE_KEY_PASSWORD` | Password of the private key |
+| `PUBLISH_TOKEN` | Marketplace token (plugins.jetbrains.com → your profile → **My Tokens**) |
+
+**One-time setup**
+
+1. Create the signing key and certificate (outside the repo, by default in `~/.kwk-signing`; back it up and reuse it
+   for every release):
+   ```bash
+   scripts/generate-signing-cert.sh
+   ```
+2. Sign and check locally:
+   ```bash
+   export CERTIFICATE_CHAIN_FILE=~/.kwk-signing/chain.crt PRIVATE_KEY_FILE=~/.kwk-signing/private.pem
+   export PRIVATE_KEY_PASSWORD='…'
+   ./gradlew signPlugin verifyPluginSignature   # -> build/distributions/SpecToToDoList-<version>-signed.zip
+   ```
+3. On [plugins.jetbrains.com](https://plugins.jetbrains.com), create the **Kode With Kevin** vendor (organization)
+   and upload the **signed** zip by hand. The first version of a new plugin can't be uploaded by Gradle. JetBrains
+   reviews it before it goes public.
+4. Create a Marketplace token and add the GitHub Actions secrets:
+   ```bash
+   gh secret set CERTIFICATE_CHAIN < ~/.kwk-signing/chain.crt
+   gh secret set PRIVATE_KEY < ~/.kwk-signing/private.pem
+   gh secret set PRIVATE_KEY_PASSWORD
+   gh secret set PUBLISH_TOKEN
+   ```
+
+**Every release after that**
+
+1. Move the `[Unreleased]` notes in `CHANGELOG.md` under the new version and bump `pluginVersion`.
+2. Merge to `main` and publish a GitHub Release tagged `v<pluginVersion>` (e.g. `v0.2.0`).
+3. The [Release workflow](.github/workflows/release.yml) tests, verifies, signs and publishes it, then attaches the
+   signed zip to the GitHub Release. Run it by hand (Actions → Release → Run workflow) for a dry run that signs
+   without uploading.
+
+A version with a pre-release suffix such as `0.2.0-beta.1` is published to the `beta` channel instead of stable.
+
 ## License
 
 Copyright 2026 Kode With Kevin (KWK). Licensed under the [Apache License, Version 2.0](LICENSE); see also [NOTICE](NOTICE).
