@@ -220,12 +220,7 @@ class SpecToDoPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     private val selectedItem: SpecItem? get() = (tree.selectionPath?.lastPathComponent as? ItemNode)?.item
 
-    private fun chooseSpec() {
-        val descriptor = FileChooserDescriptor(true, false, false, false, false, false)
-            .withTitle("Choose Spec Document")
-            .withFileFilter { SpecToDoService.isSpecFile(it) }
-        FileChooser.chooseFile(descriptor, project, service.file) { openSpec(project, it) }
-    }
+    private fun chooseSpec() = chooseAndOpenSpec(project)
 
     private fun navigateTo(item: SpecItem) { // FR-12
         val file = service.file ?: return
@@ -410,6 +405,15 @@ class SpecToDoPanel(private val project: Project) : SimpleToolWindowPanel(true, 
 
     companion object {
         const val TOOL_WINDOW_ID = "Spec ToDo"
+
+        /** Shows a Markdown file chooser and opens the chosen file as the active spec (FR-1). */
+        fun chooseAndOpenSpec(project: Project) {
+            val descriptor = FileChooserDescriptor(true, false, false, false, false, false)
+                .withTitle("Choose Spec Document")
+                .withDescription("Select a Markdown (.md) spec to show as a ToDo list")
+                .withFileFilter { SpecToDoService.isSpecFile(it) }
+            FileChooser.chooseFile(descriptor, project, SpecToDoService.getInstance(project).file) { openSpec(project, it) }
+        }
 
         /** Opens [file] as the active spec, asking what to do with pending changes on another spec (FR-1, FR-2). */
         fun openSpec(project: Project, file: VirtualFile) {
