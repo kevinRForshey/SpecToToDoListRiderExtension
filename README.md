@@ -93,6 +93,13 @@ Install the built zip with **Settings → Plugins → ⚙ → Install Plugin fro
 ./gradlew verifyPlugin  # JetBrains Plugin Verifier against Rider and IntelliJ IDEA 2026.3
 ```
 
+## Continuous integration
+
+Work happens on `Development`. [CI](.github/workflows/ci.yml) runs `./gradlew check` and `verifyPlugin` on every push
+to `Development` and every PR into `main`. `main` is protected: changes reach it only through a PR from
+`Development`, and only once the **Test and verify** check passes. Dependabot opens a weekly PR into `Development`
+that keeps the SHA-pinned GitHub Actions up to date.
+
 ## Releasing
 
 Change notes for JetBrains Marketplace come from `CHANGELOG.md`, from the section that matches `pluginVersion` in
@@ -142,8 +149,8 @@ Every version can be uploaded only once. Don't create a GitHub Release for the v
 (`0.1.0`); the first automated release must be a new version such as `0.1.1`.
 
 1. Move the `[Unreleased]` notes in `CHANGELOG.md` under the new version and bump `pluginVersion`.
-2. Merge to `main` and publish a GitHub Release tagged `v<pluginVersion>` (e.g. `v0.2.0`) on a commit on `main`;
-   the workflow refuses tags anywhere else.
+2. Open a PR from `Development` into `main`, wait for CI, and merge it. Then publish a GitHub Release tagged
+   `v<pluginVersion>` (e.g. `v0.2.0`) on `main`; the workflow refuses tags anywhere else.
 3. The [Release workflow](.github/workflows/release.yml) tests, verifies, signs and publishes it, then attaches the
    signed zip to the GitHub Release. Run it by hand (Actions → Release → Run workflow) for a dry run that signs
    without uploading. A manual run with **publish** ticked is allowed only from `main`.
