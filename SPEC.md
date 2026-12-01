@@ -10,7 +10,7 @@ plugin can open this very file as its own ToDo list.
 
 ---
 
-## 1. Overview
+## [ ] 1. Overview
 
 SpecToToDoList turns a Markdown specification document into an interactive, hierarchical
 ToDo list inside the IDE. Users see which items are done and which are not, check and uncheck
@@ -29,7 +29,7 @@ changes are written back into the spec document with minimal, surgical text edit
 - Syncing with external trackers (Jira, GitHub Issues, YouTrack).
 - Formats other than Markdown (`.md`, `.markdown`).
 - Multiple specs open simultaneously in one tool window (one active spec per project).
-- Indent / outdent (re-parenting) of items.
+- Indent / outdent of headings (changing heading levels). Task-list items can be indented / outdented (FR-21a).
 
 ---
 
@@ -120,6 +120,8 @@ Some description that is preserved.
 - FR-11: A header shows overall progress: `N of M done (P%)` with a progress bar.
 - FR-12: Double-clicking an item (or pressing Enter / F4) navigates to its line in the spec editor.
 - FR-13: Expand All / Collapse All actions are available; expansion state survives reloads.
+- FR-13a: Typing in the tree starts a speed search over item titles (and kind names); matches are highlighted and
+  collapsed ancestors are expanded to reveal them.
 
 ### 4.3 Checking off
 
@@ -142,6 +144,14 @@ Some description that is preserved.
 
 ### 4.5 Saving / write-back
 
+- FR-21a: **Indent / Outdent** (task-list items only; `Tab` / `Shift+Tab`).
+  - Indent makes the item the last child of its previous task-list sibling. It is only possible when that sibling
+    directly precedes it (no paragraph text between them).
+  - Outdent makes the item the next sibling of its task-list parent, placed after the parent's whole subtree.
+    It is only possible when the parent is itself a task-list item.
+  - The item's line, its descendants' lines and any text they own are re-indented together, so the saved file
+    re-parses to the tree the UI shows. Leading whitespace of re-indented lines is normalised to spaces.
+  - An item whose kind was inferred (no prefix) takes the kind inferred for its new position (Task ↔ Subtask).
 - FR-22: All UI changes are *pending* until saved; the tool window title shows a `*` and Save is enabled.
 - FR-23: **Save** (toolbar, `Ctrl+S` while the tree has focus) writes pending changes back into the spec document.
 - FR-24: Write-back is minimal: only lines belonging to changed items are rewritten; all other lines are untouched (G2).
@@ -161,6 +171,8 @@ Some description that is preserved.
 - NFR-4: No document mutation outside a write action; no blocking work on the EDT beyond parsing.
 - NFR-5: The plugin depends only on `com.intellij.modules.platform` so it runs in Rider and all IntelliJ-based IDEs.
 - NFR-6: UI follows IntelliJ UI guidelines and supports light/dark themes.
+- NFR-7: IDE integration is covered by headless platform tests: the tool window panel can be constructed, and
+  service load / edit / save / undo work against a real Document (AC-5, AC-6).
 
 ---
 
@@ -256,3 +268,20 @@ Save → `SpecSerializer` regenerates only modified lines, keeps original text f
 #### Feature: Actions
 
 - [x] Task: "Open as ToDo List" in editor and project view popups (FR-1, FR-2)
+
+### Epic: v1.1
+
+#### Feature: Quality
+
+- [x] Task: Platform test that constructs the tool window panel (regression for the empty-sidebar crash) (NFR-7)
+- [x] Task: Platform tests for service save, single-step undo and live reload (AC-5, AC-6, NFR-7)
+- [x] Task: Verify `./gradlew buildPlugin` produces an installable plugin zip (AC-7)
+
+#### Feature: Editing
+
+- [x] Task: Indent / outdent task-list items in the editor engine, with tests (FR-21a)
+- [x] Task: Indent / Outdent actions in toolbar and context menu with Tab / Shift+Tab (FR-21a)
+
+#### Feature: Navigation
+
+- [x] Task: Speed search in the tree (FR-13a)

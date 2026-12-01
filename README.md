@@ -20,6 +20,8 @@ Requires JetBrains Rider 2026.3+ (the plugin targets JVM 25). No system JDK is n
 ```bash
 export JAVA_HOME=~/.local/share/JetBrains/Toolbox/apps/rider/jbr   # adjust to your Rider install
 ./gradlew test          # engine unit tests
+./gradlew testIdea      # IDE tests (tool window, save, undo, live reload) on IntelliJ IDEA; first run downloads it
+./gradlew check         # both
 ./gradlew buildPlugin   # -> build/distributions/SpecToToDoList-<version>.zip
 ./gradlew runIde        # launches a sandbox Rider with the plugin
 ```

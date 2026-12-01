@@ -261,6 +261,40 @@ class SpecEngineTest {
         assertFalse(e.canMove(doc.find("Payment"), up = false))
     }
 
+    @Test fun `FR-21a indent and outdent task-list items`() {
+        val text = "## Plan\n- [ ] A\n  note for A\n- [x] B\n  continued B\n  - [ ] B1\n- [ ] C\n"
+        val doc = SpecParser.parse(text)
+        val e = SpecEditor(doc)
+        assertFalse(e.canIndent(doc.find("A")))
+        assertFalse(e.canOutdent(doc.find("A")))
+
+        assertTrue(e.indent(doc.find("B")))
+        assertEquals("## Plan\n- [ ] A\n  note for A\n  - [x] B\n    continued B\n    - [ ] B1\n- [ ] C\n", SpecSerializer.serialize(doc))
+        assertEquals(ItemKind.SUBTASK, doc.find("B").kind)
+        reparsesIdentically(doc)
+
+        assertTrue(e.outdent(doc.find("B")))
+        assertEquals(text, SpecSerializer.serialize(doc))
+        assertEquals(ItemKind.TASK, doc.find("B").kind)
+        reparsesIdentically(doc)
+    }
+
+    @Test fun `FR-21a outdent goes after the parent subtree and keeps explicit kinds`() {
+        val doc = SpecParser.parse("- [ ] P\n  - [ ] Bug: X\n  - [ ] Y\n\n- [ ] Q\n")
+        val e = SpecEditor(doc)
+        assertTrue(e.outdent(doc.find("X")))
+        assertEquals("- [ ] P\n  - [ ] Y\n- [ ] Bug: X\n\n- [ ] Q\n", SpecSerializer.serialize(doc))
+        assertEquals(ItemKind.BUG, doc.find("X").kind)
+        reparsesIdentically(doc)
+    }
+
+    @Test fun `FR-21a indent is blocked by paragraph text and headings`() {
+        val doc = SpecParser.parse("- [ ] A\n\nParagraph\n\n- [ ] B\n## H\n")
+        val e = SpecEditor(doc)
+        assertFalse(e.canIndent(doc.find("B")))
+        assertFalse(e.canIndent(doc.find("H")))
+    }
+
     @Test fun `AC-4 random edit sequences stay consistent with re-parse`() {
         val rnd = java.util.Random(42)
         repeat(200) {
@@ -269,7 +303,7 @@ class SpecEngineTest {
             repeat(8) {
                 val items = doc.allItems().toList()
                 val target = items.getOrNull(if (items.isEmpty()) 0 else rnd.nextInt(items.size))
-                when (rnd.nextInt(7)) {
+                when (rnd.nextInt(9)) {
                     0 -> target?.let { e.setChecked(it, rnd.nextBoolean()) }
                     1 -> target?.let { e.rename(it, "renamed ${rnd.nextInt(100)}") }
                     2 -> target?.let { e.setKind(it, ItemKind.entries[rnd.nextInt(ItemKind.entries.size)]) }
@@ -277,6 +311,8 @@ class SpecEngineTest {
                     4 -> e.addChild(target ?: doc.root, "child ${rnd.nextInt(100)}", ItemKind.FEATURE, rnd.nextBoolean())
                     5 -> target?.let { e.delete(it) }
                     6 -> target?.let { e.move(it, rnd.nextBoolean()) }
+                    7 -> target?.let { e.indent(it) }
+                    8 -> target?.let { e.outdent(it) }
                 }
                 reparsesIdentically(doc)
             }

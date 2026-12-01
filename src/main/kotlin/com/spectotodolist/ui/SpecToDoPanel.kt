@@ -32,6 +32,7 @@ import com.intellij.ui.EditorNotificationPanel
 import com.intellij.ui.PopupHandler
 import com.intellij.ui.ScrollPaneFactory
 import com.intellij.ui.SimpleTextAttributes
+import com.intellij.ui.TreeSpeedSearch
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.content.Content
 import com.intellij.util.ui.JBUI
@@ -82,6 +83,14 @@ class SpecToDoPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     init {
         tree.isRootVisible = false
         tree.showsRootHandles = true
+        tree.setFocusTraversalKeysEnabled(false) // let Tab / Shift+Tab reach Indent / Outdent (FR-21a)
+        TreeSpeedSearch.installOn(tree, true) { path -> // FR-13a
+            when (val node = path.lastPathComponent) {
+                is ItemNode -> node.item.kind.displayName + " " + node.item.title
+                is KindGroupNode -> node.kind.pluralName
+                else -> ""
+            }
+        }
         tree.emptyText.text = "No spec selected"
         tree.emptyText.appendSecondaryText("Open spec…", SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) { chooseSpec() }
         tree.addTreeExpansionListener(object : TreeExpansionListener {
@@ -346,6 +355,16 @@ class SpecToDoPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         it.registerCustomShortcutSet(CustomShortcutSet(KeyboardShortcut(KeyStroke.getKeyStroke(KeyEvent.VK_F4, 0), null), KeyboardShortcut(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), null)), tree)
     }
 
+    private fun engine() = service.model?.let { com.spectotodolist.parser.SpecEditor(it) }
+
+    private val indentAction = Act("Indent", AllIcons.Actions.Forward, { selectedItem?.let { engine()?.canIndent(it) } == true }) { // FR-21a
+        selectedItem?.let { item -> service.edit { it.indent(item) } }
+    }.also { it.registerCustomShortcutSet(CustomShortcutSet(KeyboardShortcut(KeyStroke.getKeyStroke(KeyEvent.VK_TAB, 0), null)), tree) }
+
+    private val outdentAction = Act("Outdent", AllIcons.Actions.Back, { selectedItem?.let { engine()?.canOutdent(it) } == true }) { // FR-21a
+        selectedItem?.let { item -> service.edit { it.outdent(item) } }
+    }.also { it.registerCustomShortcutSet(CustomShortcutSet(KeyboardShortcut(KeyStroke.getKeyStroke(KeyEvent.VK_TAB, KeyEvent.SHIFT_DOWN_MASK), null)), tree) }
+
     private fun canMove(item: SpecItem, up: Boolean): Boolean {
         val model = service.model ?: return false
         return com.spectotodolist.parser.SpecEditor(model).canMove(item, up)
@@ -390,6 +409,7 @@ class SpecToDoPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         add(markDoneAction); add(markNotDoneAction)
         add(Separator.getInstance())
         add(addAction); add(addChildAction); add(editAction); add(deleteAction); add(moveUpAction); add(moveDownAction)
+        add(indentAction); add(outdentAction)
         add(Separator.getInstance())
         add(filterGroup()); add(groupByKindAction)
         add(cam.createExpandAllAction(expander, tree)); add(cam.createCollapseAllAction(expander, tree))
@@ -407,7 +427,7 @@ class SpecToDoPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         add(Separator.getInstance())
         add(addAction); add(addChildAction); add(editAction); add(deleteAction)
         add(Separator.getInstance())
-        add(moveUpAction); add(moveDownAction)
+        add(moveUpAction); add(moveDownAction); add(indentAction); add(outdentAction)
     }
 
     override fun dispose() = Unit

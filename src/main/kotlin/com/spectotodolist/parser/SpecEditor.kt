@@ -193,6 +193,78 @@ class SpecEditor(val doc: SpecDocument) {
         }
     }
 
+    // ---------------------------------------------------------------- indent / outdent (FR-21a)
+
+    /** The task-list sibling [item] would become a child of, or null when it cannot be indented. */
+    private fun indentTarget(item: SpecItem): SpecItem? {
+        if (!item.isCheckbox) return null
+        val parent = item.parent ?: return null
+        val prev = parent.children.getOrNull(parent.children.indexOf(item) - 1) as? SpecItem ?: return null
+        return prev.takeIf { it.isCheckbox }
+    }
+
+    fun canIndent(item: SpecItem): Boolean = indentTarget(item) != null
+
+    fun canOutdent(item: SpecItem): Boolean = item.isCheckbox && item.parent?.isCheckbox == true
+
+    /** Makes [item] the last child of the task-list sibling directly above it. */
+    fun indent(item: SpecItem): Boolean {
+        val target = indentTarget(item) ?: return false
+        val ts = target.style as ItemStyle.Checkbox
+        val childIndent = (target.childItems.firstOrNull { it.isCheckbox }?.style as? ItemStyle.Checkbox)?.indent
+            ?: (ts.indent + " ".repeat(ts.marker.length + 1))
+        val oldInferred = inferredKind(item)
+        item.parent!!.children.remove(item)
+        target.addChild(item)
+        reindent(item, SpecParser.indentWidth(childIndent) - SpecParser.indentWidth((item.style as ItemStyle.Checkbox).indent))
+        adoptInferredKind(item, oldInferred)
+        doc.structureModified = true
+        return true
+    }
+
+    /** Makes [item] the next sibling of its task-list parent, after that parent's whole subtree. */
+    fun outdent(item: SpecItem): Boolean {
+        if (!canOutdent(item)) return false
+        val parent = item.parent!!
+        val grand = parent.parent ?: return false
+        val oldInferred = inferredKind(item)
+        // Blank lines stay where they are in the text, as for delete / move.
+        val index = parent.children.indexOf(item)
+        val ownTrailing = takeTrailingBlanks(item)
+        parent.children.removeAt(index)
+        ownTrailing.reversed().forEach { parent.addChild(it, index) }
+        val parentTrailing = takeTrailingBlanks(parent)
+        grand.addChild(item, grand.children.indexOf(parent) + 1)
+        parentTrailing.forEach { item.deepestLast().addChild(it) }
+        val ps = parent.style as ItemStyle.Checkbox
+        reindent(item, SpecParser.indentWidth(ps.indent) - SpecParser.indentWidth((item.style as ItemStyle.Checkbox).indent))
+        adoptInferredKind(item, oldInferred)
+        doc.structureModified = true
+        return true
+    }
+
+    /** Shifts the item line, all descendant lines and every non-blank owned text line by [delta] columns. */
+    private fun reindent(item: SpecItem, delta: Int) {
+        val s = item.style as ItemStyle.Checkbox
+        item.style = s.copy(indent = " ".repeat((SpecParser.indentWidth(s.indent) + delta).coerceAtLeast(0)))
+        item.modified = true
+        for (i in item.children.indices) {
+            when (val c = item.children[i]) {
+                is SpecItem -> reindent(c, delta)
+                is TextLine -> if (c.text.isNotBlank()) {
+                    val body = c.text.trimStart(' ', '\t')
+                    val width = SpecParser.indentWidth(c.text)
+                    item.children[i] = TextLine(" ".repeat((width + delta).coerceAtLeast(0)) + body).also { it.parent = item }
+                }
+            }
+        }
+    }
+
+    /** An item without an explicit kind follows the kind inferred for its new position (Task <-> Subtask). */
+    private fun adoptInferredKind(item: SpecItem, oldInferred: ItemKind) {
+        if (item.prefixRaw.isEmpty() && item.kind == oldInferred) item.kind = inferredKind(item)
+    }
+
     // ---------------------------------------------------------------- helpers
 
     fun inferredKind(item: SpecItem): ItemKind = when {

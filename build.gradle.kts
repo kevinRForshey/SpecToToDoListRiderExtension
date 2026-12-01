@@ -1,3 +1,4 @@
+import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -45,4 +46,24 @@ intellijPlatform {
             untilBuild = provider { null }
         }
     }
+}
+
+// IDE-level tests (NFR-7). Rider cannot create a light test project without a .NET solution, so these run on
+// IntelliJ IDEA of the same platform line; the plugin depends only on com.intellij.modules.platform (NFR-5).
+// `./gradlew test` runs the pure engine tests on Rider; `./gradlew testIdea` runs the IDE tests; `check` runs both.
+val testIdea by intellijPlatformTesting.testIde.registering {
+    type = IntelliJPlatformType.IntellijIdea
+    version = providers.gradleProperty("ideTestVersion")
+    testFramework(TestFrameworkType.Platform)
+    task {
+        include("**/ide/**")
+    }
+}
+
+tasks.test {
+    exclude("**/ide/**")
+}
+
+tasks.check {
+    dependsOn(testIdea)
 }
