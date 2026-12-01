@@ -1,4 +1,7 @@
-# SpecToToDoListRiderExtension
+# Spec To ToDo List
+
+A [Kode With Kevin](https://github.com/kevinRForshey) (KWK) plugin for JetBrains Rider and other IntelliJ-based IDEs (2026.3 or newer).
+
 This is an extension that takes a product/feature spec that could be used in Spec Driven Development and then turns it into  a ToDo List that can be viewed and edited in Rider.
 
 ## What it does
@@ -39,3 +42,13 @@ Install the built zip with **Settings → Plugins → ⚙ → Install Plugin fro
 | `service/` | Project service (load, save, revert, external-change detection) and persisted settings |
 | `ui/` | Tool window, checkbox tree, renderer, item dialog |
 | `actions/` | "Open as ToDo List" action |
+
+## Verifying compatibility
+
+```bash
+./gradlew verifyPlugin  # JetBrains Plugin Verifier against Rider and IntelliJ IDEA 2026.3
+```
+
+## License
+
+Copyright 2026 Kode With Kevin (KWK). Licensed under the [Apache License, Version 2.0](LICENSE); see also [NOTICE](NOTICE).

@@ -34,11 +34,25 @@ java {
 }
 
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-    compilerOptions { jvmTarget.set(JvmTarget.JVM_25) }
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_25)
+        // Use real JVM default methods instead of generated bridges to platform interfaces (e.g. ToolWindowFactory),
+        // which Plugin Verifier reports as overrides of deprecated / experimental API.
+        freeCompilerArgs.add("-jvm-default=no-compatibility")
+    }
 }
 
 intellijPlatform {
     buildSearchableOptions = false
+    // JetBrains Plugin Verifier (`./gradlew verifyPlugin`): flags internal / deprecated / missing API use before
+    // Marketplace review does. Supported range: 2026.3 (build 263) and newer.
+    pluginVerification {
+        ides {
+            if (file(riderLocalPath).exists()) local(riderLocalPath)
+            else create(IntelliJPlatformType.Rider, providers.gradleProperty("riderVersion"))
+            create(IntelliJPlatformType.IntellijIdea, providers.gradleProperty("ideTestVersion"))
+        }
+    }
     pluginConfiguration {
         version = providers.gradleProperty("pluginVersion")
         ideaVersion {

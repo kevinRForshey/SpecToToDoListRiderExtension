@@ -31,7 +31,11 @@ class ItemEditDialog(
 
     private val titleField = JBTextField(initialTitle, 40)
     private val kindCombo = ComboBox(kinds(initialAsHeading ?: allowSection)).apply {
-        renderer = SimpleListCellRenderer.create("") { it.displayName }
+        renderer = object : SimpleListCellRenderer<ItemKind>() {
+            override fun customize(list: javax.swing.JList<out ItemKind>, value: ItemKind?, index: Int, selected: Boolean, hasFocus: Boolean) {
+                text = value?.displayName ?: ""
+            }
+        }
         selectedItem = initialKind
     }
     private val headingRadio = JBRadioButton("Heading (group)")

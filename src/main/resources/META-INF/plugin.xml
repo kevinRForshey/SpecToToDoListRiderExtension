@@ -1,7 +1,7 @@
 <idea-plugin>
     <id>com.spectotodolist</id>
     <name>Spec To ToDo List</name>
-    <vendor>SpecToToDoList</vendor>
+    <vendor url="https://github.com/kevinRForshey/SpecToToDoListRiderExtension">Kode With Kevin</vendor>
     <description><![CDATA[
     <p>Turns a Markdown spec into an interactive ToDo list grouped by Epic, Feature, Story, Task, Bug and more.</p>
     <ul>
