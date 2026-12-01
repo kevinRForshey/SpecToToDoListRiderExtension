@@ -2,19 +2,61 @@
 
 A [Kode With Kevin](https://github.com/kevinRForshey) (KWK) plugin for JetBrains Rider and other IntelliJ-based IDEs (2026.3 or newer).
 
-This is an extension that takes a product/feature spec that could be used in Spec Driven Development and then turns it into  a ToDo List that can be viewed and edited in Rider.
+Write your plan as a Markdown spec, the way you would for spec-driven development, and the plugin turns it into a
+ToDo list you can check off and edit right in the IDE. The spec file stays the single source of truth: every change
+you make in the list is written back into the Markdown.
+
+![A Markdown spec in the editor, with its Spec ToDo list beside it](docs/screenshots/01-spec-and-todo-list.png)
 
 ## What it does
 
-Open a Markdown spec in the **Spec ToDo** tool window (right sidebar, or right-click a `.md` file → **Open as ToDo List**):
+Open a Markdown spec in the **Spec ToDo** tool window (right sidebar, **Tools → Open Spec as ToDo List…**, or right-click
+a `.md` file → **Open as ToDo List**):
 
 - Headings become groups: `## Epic: Billing`, `### Feature: Invoices` (a heading can carry its own checkbox: `#### [ ] Task: …`).
 - GFM task-list lines become checkable items: `- [ ] Task: …`, `- [x] Bug: …`, nested by indentation.
-- View as a hierarchy or **grouped by kind** (Epics, Features, Stories, Tasks, Bugs, …), filter by All / Open / Done, see overall progress.
-- Check and uncheck items, add, add a child, edit the title or kind, delete, and move items up or down.
-- **Save** (Ctrl+S in the tree) writes the changes back into the spec with minimal, undoable edits. Everything else in the file is kept exactly as it was. You can also turn on **Auto-save**.
+  Epic, Feature, Story, Task, Subtask, Bug, Chore and Milestone kinds are recognised from the prefix.
+- Check and uncheck items with the checkbox, `Space`, or **Mark Done** / **Mark Not Done**. Checking a group checks
+  everything inside it.
+- View as a hierarchy or **grouped by kind**, filter by All / Open / Done, and follow overall progress.
+- Add, add a child, edit the title or kind, delete, move up / down, and indent / outdent (`Tab` / `Shift+Tab`) items.
+- Start typing in the list to jump to an item (speed search). Double-click an item to jump to its line in the spec.
+- **Save** (`Ctrl+S` in the list) writes the changes back into the spec with minimal edits, as one undoable step.
+  Everything else in the file is kept exactly as it was. You can also turn on **Auto-save**.
+- Edits you type in the spec show up in the list straight away.
 
-The full specification lives in [SPEC.md](SPEC.md). This project is built spec-first, and the implementation plan in that file is itself a ToDo list the plugin can open.
+The full specification lives in [SPEC.md](SPEC.md). This project is built spec-first, and the implementation plan in
+that file is itself a ToDo list the plugin can open.
+
+## Screenshots
+
+**Check off items, then save.** Changed items are marked `*` and the progress bar updates. **Save** writes `[x]`
+into the spec, and a single Undo in the editor reverts it.
+
+![Two items checked in the list, marked as unsaved changes](docs/screenshots/02-check-off-items.png)
+
+| Group by Kind | Open items only |
+|---|---|
+| ![Items grouped into Epics, Features, Tasks, Subtasks, Bugs, Chores and Milestones](docs/screenshots/03-group-by-kind.png) | ![The list filtered to open items](docs/screenshots/04-open-items.png) |
+| Every Epic, Feature, Task, Bug, … in one place, with where it lives in the spec. | Filter to what is left to do (or to what is done). |
+
+The plugin follows your IDE theme:
+
+| Light | Dark |
+|---|---|
+| ![The ToDo list in the light theme](docs/screenshots/03-group-by-kind.png) | ![The ToDo list in the dark theme](docs/screenshots/03-group-by-kind-dark.png) |
+
+<details>
+<summary>All screenshots in the dark theme</summary>
+
+![Spec and ToDo list, dark theme](docs/screenshots/01-spec-and-todo-list-dark.png)
+![Unsaved changes, dark theme](docs/screenshots/02-check-off-items-dark.png)
+![Open items only, dark theme](docs/screenshots/04-open-items-dark.png)
+
+</details>
+
+The screenshots are rendered from the real UI by `./gradlew screenshots` (see below), using the demo spec in
+`src/test/resources/screenshots/demo-spec.md`, so they can be regenerated whenever the UI changes.
 
 ## Build & run
 
@@ -27,6 +69,7 @@ export JAVA_HOME=~/.local/share/JetBrains/Toolbox/apps/rider/jbr   # adjust to y
 ./gradlew check         # both
 ./gradlew buildPlugin   # -> build/distributions/SpecToToDoList-<version>.zip
 ./gradlew runIde        # launches a sandbox Rider with the plugin
+./gradlew screenshots   # regenerates docs/screenshots in Islands Light + Dark (briefly opens a window; needs a display)
 ```
 
 `riderLocalPath` in `gradle.properties` points the build at a local Rider install. If that path does not exist, Rider `riderVersion` is downloaded instead.
@@ -42,12 +85,19 @@ Install the built zip with **Settings → Plugins → ⚙ → Install Plugin fro
 | `service/` | Project service (load, save, revert, external-change detection) and persisted settings |
 | `ui/` | Tool window, checkbox tree, renderer, item dialog |
 | `actions/` | "Open as ToDo List" action |
+| `docs/screenshots/` | README / Marketplace screenshots, generated by `ScreenshotGenerator` (src/test/.../screenshots) |
 
 ## Verifying compatibility
 
 ```bash
 ./gradlew verifyPlugin  # JetBrains Plugin Verifier against Rider and IntelliJ IDEA 2026.3
 ```
+
+## Releasing
+
+Change notes for JetBrains Marketplace come from `CHANGELOG.md`, from the section that matches `pluginVersion` in
+`gradle.properties` (or `[Unreleased]` if there is no such section). Write entries under `[Unreleased]` as you go,
+then rename that section to the version when you release it.
 
 ## License
 
