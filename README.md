@@ -138,13 +138,17 @@ variables:
 
 **Every release after that**
 
+Every version can be uploaded only once. Don't create a GitHub Release for the version you uploaded by hand
+(`0.1.0`); the first automated release must be a new version such as `0.1.1`.
+
 1. Move the `[Unreleased]` notes in `CHANGELOG.md` under the new version and bump `pluginVersion`.
 2. Merge to `main` and publish a GitHub Release tagged `v<pluginVersion>` (e.g. `v0.2.0`).
 3. The [Release workflow](.github/workflows/release.yml) tests, verifies, signs and publishes it, then attaches the
    signed zip to the GitHub Release. Run it by hand (Actions → Release → Run workflow) for a dry run that signs
-   without uploading.
+   without uploading. A manual run with **publish** ticked is allowed only from `main`.
 
-A version with a pre-release suffix such as `0.2.0-beta.1` is published to the `beta` channel instead of stable.
+A version with any pre-release suffix (`0.2.0-beta.1`, `0.2.0-rc1`, …) is published to the `beta` channel instead of
+stable.
 
 ## License
 

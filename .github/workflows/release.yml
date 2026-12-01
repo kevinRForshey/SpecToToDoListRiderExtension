@@ -1,9 +1,12 @@
 # Builds, tests, signs and publishes the plugin to JetBrains Marketplace.
 #
-# Runs only when you publish a GitHub Release (tag v<pluginVersion>, e.g. v0.1.0) or start it by hand.
-# Manual runs default to a dry run that signs and verifies but does NOT upload.
+# Runs only when you publish a GitHub Release (tag v<pluginVersion>, e.g. v0.1.1) or start it by hand.
+# Manual runs default to a dry run that signs and verifies but does NOT upload; publishing by hand is main-only.
 # Needs repository secrets: CERTIFICATE_CHAIN, PRIVATE_KEY, PRIVATE_KEY_PASSWORD, PUBLISH_TOKEN.
-# The first version of a new plugin must be uploaded by hand on plugins.jetbrains.com; use this from then on.
+# The first version of a new plugin must be uploaded by hand on plugins.jetbrains.com; use this from then on,
+# always for a NEW version (Marketplace accepts each version only once).
+#
+# Secrets are passed only to the steps that need them, so tests, Gradle plugins and downloaded IDEs never see them.
 name: Release
 
 on:
@@ -12,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: "Upload to JetBrains Marketplace (otherwise build, sign and verify only)"
+        description: "Upload to JetBrains Marketplace (main only; otherwise build, sign and verify only)"
         type: boolean
         default: false
 
@@ -22,13 +25,10 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
-    env:
-      CERTIFICATE_CHAIN: ${{ secrets.CERTIFICATE_CHAIN }}
-      PRIVATE_KEY: ${{ secrets.PRIVATE_KEY }}
-      PRIVATE_KEY_PASSWORD: ${{ secrets.PRIVATE_KEY_PASSWORD }}
-      PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-java@v4
         with:
@@ -40,9 +40,17 @@ jobs:
       - name: Check the release tag matches pluginVersion
         if: github.event_name == 'release'
         run: |
-          version=$(grep '^pluginVersion' gradle.properties | cut -d= -f2 | tr -d ' ')
+          version=$(grep '^pluginVersion' gradle.properties | cut -d= -f2- | tr -d ' \r')
           if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
             echo "::error::Release tag ${GITHUB_REF_NAME} does not match pluginVersion ${version} (expected v${version})"
+            exit 1
+          fi
+
+      - name: Check manual publishing runs from main
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        run: |
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "::error::Publishing by hand is only allowed from main (this run is on ${GITHUB_REF})"
             exit 1
           fi
 
@@ -53,19 +61,31 @@ jobs:
         run: ./gradlew verifyPlugin
 
       - name: Sign
+        env:
+          CERTIFICATE_CHAIN: ${{ secrets.CERTIFICATE_CHAIN }}
+          PRIVATE_KEY: ${{ secrets.PRIVATE_KEY }}
+          PRIVATE_KEY_PASSWORD: ${{ secrets.PRIVATE_KEY_PASSWORD }}
         run: ./gradlew signPlugin verifyPluginSignature
 
-      - name: Publish to JetBrains Marketplace
-        if: github.event_name == 'release' || inputs.publish
-        run: ./gradlew publishPlugin
-
+      # Attach before publishing, so the signed zip is on the GitHub Release even if the Marketplace upload fails.
       - name: Attach signed plugin to the GitHub Release
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${GITHUB_REF_NAME}" build/distributions/*-signed.zip --clobber
+        run: gh release upload "${GITHUB_REF_NAME}" build/distributions/*-signed.zip --clobber --repo "${GITHUB_REPOSITORY}"
+
+      - name: Publish to JetBrains Marketplace
+        if: github.event_name == 'release' || inputs.publish
+        env:
+          CERTIFICATE_CHAIN: ${{ secrets.CERTIFICATE_CHAIN }}
+          PRIVATE_KEY: ${{ secrets.PRIVATE_KEY }}
+          PRIVATE_KEY_PASSWORD: ${{ secrets.PRIVATE_KEY_PASSWORD }}
+          PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+        run: ./gradlew publishPlugin
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: plugin
           path: build/distributions/*.zip
+          if-no-files-found: ignore
