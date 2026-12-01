@@ -55,6 +55,38 @@ intellijPlatform {
     }
     pluginConfiguration {
         version = providers.gradleProperty("pluginVersion")
+        // Change notes (Marketplace "What's New") come from CHANGELOG.md: the section for the current version, or
+        // [Unreleased] when it has none. Self-contained lambda (no script references) for the configuration cache.
+        changeNotes = providers.fileContents(layout.projectDirectory.file("CHANGELOG.md")).asText
+            .zip(providers.gradleProperty("pluginVersion")) { changelog, version ->
+            val sections = Regex("""(?m)^## \[([^\]]+)\][^\n]*\n""").findAll(changelog).toList()
+            val section = sections.firstOrNull { it.groupValues[1] == version } ?: sections.firstOrNull { it.groupValues[1] == "Unreleased" }
+                ?: return@zip ""
+            val next = sections.getOrNull(sections.indexOf(section) + 1)
+            val body = changelog.substring(section.range.last + 1, next?.range?.first ?: changelog.length)
+                .lines().takeWhile { !it.startsWith("[") || !it.contains("]: ") }
+
+            fun inline(t: String) = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace(Regex("`([^`]+)`"), "<code>$1</code>")
+                .replace(Regex("""\*\*([^*]+)\*\*"""), "<b>$1</b>")
+
+            val html = StringBuilder()
+            var inList = false
+            var item: StringBuilder? = null
+            fun flushItem() { item?.let { html.append("<li>").append(inline(it.toString())).append("</li>\n") }; item = null }
+            fun closeList() { flushItem(); if (inList) { html.append("</ul>\n"); inList = false } }
+            for (line in body) {
+                when {
+                    line.startsWith("### ") -> { closeList(); html.append("<h3>").append(inline(line.removePrefix("### "))).append("</h3>\n") }
+                    line.startsWith("- ") -> { flushItem(); if (!inList) { html.append("<ul>\n"); inList = true }; item = StringBuilder(line.removePrefix("- ")) }
+                    line.isBlank() -> closeList()
+                    item != null -> item!!.append(' ').append(line.trim())
+                    else -> html.append("<p>").append(inline(line.trim())).append("</p>\n")
+                }
+            }
+            closeList()
+            html.toString().trim()
+        }
         ideaVersion {
             sinceBuild = providers.gradleProperty("pluginSinceBuild")
             untilBuild = provider { null }
@@ -74,8 +106,25 @@ val testIdea by intellijPlatformTesting.testIde.registering {
     }
 }
 
+// `./gradlew screenshots` renders the Marketplace / README screenshots from the real UI into docs/screenshots.
+val screenshots by intellijPlatformTesting.testIde.registering {
+    type = IntelliJPlatformType.IntellijIdea
+    version = providers.gradleProperty("ideTestVersion")
+    testFramework(TestFrameworkType.Platform)
+    task {
+        include("**/screenshots/**")
+        systemProperty("spectodo.demoSpec", layout.projectDirectory.file("src/test/resources/screenshots/demo-spec.md").asFile.absolutePath)
+        systemProperty("spectodo.screenshotDir", layout.projectDirectory.dir("docs/screenshots").asFile.absolutePath)
+        // A real (briefly shown) window makes icons and tree renderers paint exactly as in the IDE.
+        systemProperty("java.awt.headless", "false")
+        providers.environmentVariable("DISPLAY").orNull?.let { environment("DISPLAY", it) }
+        outputs.upToDateWhen { false }
+        testLogging { showStandardStreams = true }
+    }
+}
+
 tasks.test {
-    exclude("**/ide/**")
+    exclude("**/ide/**", "**/screenshots/**")
 }
 
 tasks.check {

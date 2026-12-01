@@ -3,12 +3,19 @@
     <name>Spec To ToDo List</name>
     <vendor url="https://github.com/kevinRForshey/SpecToToDoListRiderExtension">Kode With Kevin</vendor>
     <description><![CDATA[
-    <p>Turns a Markdown spec into an interactive ToDo list grouped by Epic, Feature, Story, Task, Bug and more.</p>
+    <p>Turn a Markdown spec into an interactive ToDo list, and keep the spec itself as the single source of truth.
+    Built for spec-driven development: plan in Markdown, then track Epics, Features, Tasks and Bugs right in the IDE.</p>
     <ul>
-      <li>Headings (<code>## Epic: Billing</code>) become groups; GFM task-list lines (<code>- [ ] Task: …</code>) become checkable items.</li>
-      <li>Check and uncheck items, add, edit, delete and reorder them.</li>
-      <li>Save writes the changes back into the spec with minimal, undoable edits.</li>
+      <li>Headings (<code>## Epic: Billing</code>) become groups. GFM task-list lines (<code>- [ ] Task: &hellip;</code>)
+          become checkable items. Epic, Feature, Story, Task, Subtask, Bug, Chore and Milestone kinds are recognised.</li>
+      <li>Check items off, or uncheck them to reopen. Checking a group checks everything inside it.</li>
+      <li>View the list as a hierarchy or grouped by kind, filter by open or done items, and follow overall progress.</li>
+      <li>Add, rename, retype, delete, move and indent / outdent items, and use speed search to jump to any item.</li>
+      <li><b>Save</b> writes the changes back into the spec with minimal, undoable edits. Everything else in the file
+          stays exactly as it was.</li>
     </ul>
+    <p>Open a spec with <b>Tools | Open Spec as ToDo List&hellip;</b>, or right-click a <code>.md</code> file and
+    choose <b>Open as ToDo List</b>. Works in Rider and every other IntelliJ-based IDE.</p>
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>
