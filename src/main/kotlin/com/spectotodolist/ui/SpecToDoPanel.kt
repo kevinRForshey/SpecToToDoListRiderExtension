@@ -22,6 +22,7 @@ import com.intellij.openapi.project.DumbAwareToggleAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.ui.SimpleToolWindowPanel
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.wm.ToolWindowManager
 import com.intellij.ui.CheckboxTree
@@ -274,7 +275,7 @@ class SpecToDoPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private fun deleteItem() { // FR-20
         val item = selectedItem ?: return
         val n = item.descendants().count()
-        val msg = "Delete \"${item.title}\"" + (if (n > 0) " and its $n child item${if (n == 1) "" else "s"}" else "") + "?"
+        val msg = "Delete \"${html(item.title)}\"" + (if (n > 0) " and its $n child item${if (n == 1) "" else "s"}" else "") + "?"
         if (Messages.showYesNoDialog(project, msg, "Delete Item", Messages.getQuestionIcon()) != Messages.YES) return
         service.edit { it.delete(item) }
     }
@@ -285,7 +286,7 @@ class SpecToDoPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     }
 
     private fun save() { // FR-23
-        if (!service.save() && service.lastError != null) Messages.showErrorDialog(project, service.lastError, "Save Spec")
+        if (!service.save()) service.lastError?.let { Messages.showErrorDialog(project, html(it), "Save Spec") }
     }
 
     private fun revert() { // FR-27
@@ -345,7 +346,7 @@ class SpecToDoPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private val deleteAction = Act("Delete Item", AllIcons.General.Remove, hasSelection) { deleteItem() }.also {
         it.registerCustomShortcutSet(CommonShortcuts.getDelete(), tree)
     }
-    private val moveUpAction = Act("Move Up", AllIcons.Actions.MoveUp, { selectedItem?.let { service.model != null && canMove(it, true) } == true }) { moveItem(true) }.also {
+    private val moveUpAction = Act("Move Up", AllIcons.Actions.MoveUp, { selectedItem?.let { canMove(it, true) } == true }) { moveItem(true) }.also {
         it.registerCustomShortcutSet(CommonShortcuts.MOVE_UP, tree)
     }
     private val moveDownAction = Act("Move Down", AllIcons.Actions.MoveDown, { selectedItem?.let { canMove(it, false) } == true }) { moveItem(false) }.also {
@@ -355,20 +356,15 @@ class SpecToDoPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         it.registerCustomShortcutSet(CustomShortcutSet(KeyboardShortcut(KeyStroke.getKeyStroke(KeyEvent.VK_F4, 0), null), KeyboardShortcut(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), null)), tree)
     }
 
-    private fun engine() = service.model?.let { com.spectotodolist.parser.SpecEditor(it) }
-
-    private val indentAction = Act("Indent", AllIcons.Actions.Forward, { selectedItem?.let { engine()?.canIndent(it) } == true }) { // FR-21a
+    private val indentAction = Act("Indent", AllIcons.Actions.Forward, { selectedItem?.let { service.editor?.canIndent(it) } == true }) { // FR-21a
         selectedItem?.let { item -> service.edit { it.indent(item) } }
     }.also { it.registerCustomShortcutSet(CustomShortcutSet(KeyboardShortcut(KeyStroke.getKeyStroke(KeyEvent.VK_TAB, 0), null)), tree) }
 
-    private val outdentAction = Act("Outdent", AllIcons.Actions.Back, { selectedItem?.let { engine()?.canOutdent(it) } == true }) { // FR-21a
+    private val outdentAction = Act("Outdent", AllIcons.Actions.Back, { selectedItem?.let { service.editor?.canOutdent(it) } == true }) { // FR-21a
         selectedItem?.let { item -> service.edit { it.outdent(item) } }
     }.also { it.registerCustomShortcutSet(CustomShortcutSet(KeyboardShortcut(KeyStroke.getKeyStroke(KeyEvent.VK_TAB, KeyEvent.SHIFT_DOWN_MASK), null)), tree) }
 
-    private fun canMove(item: SpecItem, up: Boolean): Boolean {
-        val model = service.model ?: return false
-        return com.spectotodolist.parser.SpecEditor(model).canMove(item, up)
-    }
+    private fun canMove(item: SpecItem, up: Boolean): Boolean = service.editor?.canMove(item, up) == true
 
     private inner class FilterAction(private val filter: ItemFilter) : DumbAwareToggleAction(filter.label) {
         override fun getActionUpdateThread() = ActionUpdateThread.EDT
@@ -446,6 +442,12 @@ class SpecToDoPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     companion object {
         const val TOOL_WINDOW_ID = "Spec ToDo"
 
+        /**
+         * Escapes spec text (item titles, file names) for [Messages] dialogs, which render their message as HTML.
+         * Without it a spec from an untrusted repository could inject markup, e.g. remote images, into a dialog.
+         */
+        private fun html(text: String): String = StringUtil.escapeXmlEntities(text)
+
         /** Shows a Markdown file chooser and opens the chosen file as the active spec (FR-1). */
         fun chooseAndOpenSpec(project: Project) {
             val descriptor = FileChooserDescriptor(true, false, false, false, false, false)
@@ -460,7 +462,7 @@ class SpecToDoPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             val service = SpecToDoService.getInstance(project)
             if (service.file != file && service.isDirty) {
                 when (Messages.showYesNoCancelDialog(
-                    project, "Save pending changes to ${service.file?.name} before opening ${file.name}?",
+                    project, "Save pending changes to ${html(service.file?.name ?: "")} before opening ${html(file.name)}?",
                     "Open Spec", "Save", "Discard", "Cancel", Messages.getQuestionIcon(),
                 )) {
                     Messages.YES -> if (!service.save()) return

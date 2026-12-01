@@ -116,7 +116,7 @@ intellijPlatform {
 // IDE-level tests (NFR-7). Rider cannot create a light test project without a .NET solution, so these run on
 // IntelliJ IDEA of the same platform line; the plugin depends only on com.intellij.modules.platform (NFR-5).
 // `./gradlew test` runs the pure engine tests on Rider; `./gradlew testIdea` runs the IDE tests; `check` runs both.
-val testIdea by intellijPlatformTesting.testIde.registering {
+val testIdea = intellijPlatformTesting.testIde.register("testIdea") {
     type = IntelliJPlatformType.IntellijIdea
     version = providers.gradleProperty("ideTestVersion")
     testFramework(TestFrameworkType.Platform)
@@ -126,7 +126,7 @@ val testIdea by intellijPlatformTesting.testIde.registering {
 }
 
 // `./gradlew screenshots` renders the Marketplace / README screenshots from the real UI into docs/screenshots.
-val screenshots by intellijPlatformTesting.testIde.registering {
+intellijPlatformTesting.testIde.register("screenshots") {
     type = IntelliJPlatformType.IntellijIdea
     version = providers.gradleProperty("ideTestVersion")
     testFramework(TestFrameworkType.Platform)

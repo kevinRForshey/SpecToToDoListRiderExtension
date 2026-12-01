@@ -49,7 +49,7 @@ Done. Files in $out:
 Local signing:
   export CERTIFICATE_CHAIN_FILE=$out/chain.crt
   export PRIVATE_KEY_FILE=$out/private.pem
-  export PRIVATE_KEY_PASSWORD='<your password>'
+  read -rs PRIVATE_KEY_PASSWORD && export PRIVATE_KEY_PASSWORD   # prompts without echo, so it stays out of shell history
   ./gradlew signPlugin verifyPluginSignature
 
 GitHub Actions secrets (Settings -> Secrets and variables -> Actions):

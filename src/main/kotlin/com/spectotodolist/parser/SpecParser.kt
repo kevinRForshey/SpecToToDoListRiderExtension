@@ -14,7 +14,9 @@ import com.spectotodolist.model.addChild
  * tree reproduces the lines in order, which makes the round-trip invariant (NFR-2) hold by construction.
  */
 object SpecParser {
-    private val HEADING = Regex("""^( {0,3})(#{1,6})(?:[ \t]+(.*?))?[ \t]*$""")
+    // Trailing whitespace is trimmed in code, not with a lazy `(.*?)[ \t]*$`, which backtracks quadratically on long
+    // lines (a hostile spec could freeze the IDE, since parsing runs on the EDT).
+    private val HEADING = Regex("""^( {0,3})(#{1,6})(?:[ \t]+(.*))?$""")
     private val CHECKBOX = Regex("""^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+\[([ xX])\](?:[ \t]+(.*))?$""")
     private val HEADING_CHECKBOX = Regex("""^\[([ xX])\](?:[ \t]+(.*))?$""")
     private val FENCE = Regex("""^ {0,3}(`{3,}|~{3,})""")
@@ -36,10 +38,11 @@ object SpecParser {
         rawLines.forEachIndexed { lineNo, raw ->
             val line = raw.removeSuffix("\r")
 
-            if (fence != null) {
+            val open = fence
+            if (open != null) {
                 stack.last().addChild(TextLine(raw))
                 val m = FENCE.find(line)
-                if (m != null && m.groupValues[1][0] == fence!![0] && m.groupValues[1].length >= fence!!.length &&
+                if (m != null && m.groupValues[1][0] == open[0] && m.groupValues[1].length >= open.length &&
                     line.substring(m.range.last + 1).isBlank()
                 ) fence = null
                 return@forEachIndexed
@@ -61,7 +64,7 @@ object SpecParser {
                     if (s is ItemStyle.Heading && s.level < level) break
                     stack.removeLast()
                 }
-                var content = m.groupValues[3]
+                var content = m.groupValues[3].trimEnd(' ', '\t')
                 var checked: Boolean? = null
                 var checkedChar = 'x'
                 HEADING_CHECKBOX.matchEntire(content)?.let { cb ->

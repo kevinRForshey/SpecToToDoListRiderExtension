@@ -2,11 +2,16 @@
 #
 # Runs only when you publish a GitHub Release (tag v<pluginVersion>, e.g. v0.1.1) or start it by hand.
 # Manual runs default to a dry run that signs and verifies but does NOT upload; publishing by hand is main-only.
+# A release tag must point at a commit on main.
 # Needs repository secrets: CERTIFICATE_CHAIN, PRIVATE_KEY, PRIVATE_KEY_PASSWORD, PUBLISH_TOKEN.
 # The first version of a new plugin must be uploaded by hand on plugins.jetbrains.com; use this from then on,
 # always for a NEW version (Marketplace accepts each version only once).
 #
-# Secrets are passed only to the steps that need them, so tests, Gradle plugins and downloaded IDEs never see them.
+# Hardening:
+# - Secrets are passed only to the steps that need them, so tests, Gradle plugins and downloaded IDEs never see them.
+# - The build job has a read-only GITHUB_TOKEN. Only the small "attach" job, which runs no build code, can write.
+# - Third-party actions are pinned to commit SHAs (the comment gives the release). Update them deliberately.
+# - The signing job uses no Gradle cache, so a poisoned cache entry can't reach the signed release.
 name: Release
 
 on:
@@ -20,29 +25,45 @@ on:
         default: false
 
 permissions:
-  contents: write # attach the signed zip to the GitHub Release
+  contents: read
+
+# Never run two releases at once, and never cancel one halfway through publishing.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      signed: ${{ steps.sign.outcome == 'success' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+          fetch-depth: 0 # full history, to check that the release commit is on main
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: 25
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-disabled: true
+          validate-wrappers: true
 
-      - name: Check the release tag matches pluginVersion
+      - name: Check the release tag matches pluginVersion and is on main
         if: github.event_name == 'release'
         run: |
           version=$(grep '^pluginVersion' gradle.properties | cut -d= -f2- | tr -d ' \r')
           if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
             echo "::error::Release tag ${GITHUB_REF_NAME} does not match pluginVersion ${version} (expected v${version})"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}" origin/main; then
+            echo "::error::Release tag ${GITHUB_REF_NAME} points at ${GITHUB_SHA}, which is not on main. Merge to main and tag there."
             exit 1
           fi
 
@@ -61,18 +82,20 @@ jobs:
         run: ./gradlew verifyPlugin
 
       - name: Sign
+        id: sign
         env:
           CERTIFICATE_CHAIN: ${{ secrets.CERTIFICATE_CHAIN }}
           PRIVATE_KEY: ${{ secrets.PRIVATE_KEY }}
           PRIVATE_KEY_PASSWORD: ${{ secrets.PRIVATE_KEY_PASSWORD }}
         run: ./gradlew signPlugin verifyPluginSignature
 
-      # Attach before publishing, so the signed zip is on the GitHub Release even if the Marketplace upload fails.
-      - name: Attach signed plugin to the GitHub Release
-        if: github.event_name == 'release'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${GITHUB_REF_NAME}" build/distributions/*-signed.zip --clobber --repo "${GITHUB_REPOSITORY}"
+      # Uploaded before publishing, so the signed zip reaches the GitHub Release even if the Marketplace upload fails.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: plugin
+          path: build/distributions/*.zip
+          if-no-files-found: ignore
 
       - name: Publish to JetBrains Marketplace
         if: github.event_name == 'release' || inputs.publish
@@ -83,9 +106,21 @@ jobs:
           PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
         run: ./gradlew publishPlugin
 
-      - uses: actions/upload-artifact@v4
-        if: always()
+  # Attaches the signed zip to the GitHub Release. The only job with a writable token; it runs no repository code.
+  attach:
+    needs: build
+    if: always() && github.event_name == 'release' && needs.build.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: plugin
-          path: build/distributions/*.zip
-          if-no-files-found: ignore
+          path: dist
+
+      - name: Attach signed plugin to the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${GITHUB_REF_NAME}" dist/*-signed.zip --clobber --repo "${GITHUB_REPOSITORY}"

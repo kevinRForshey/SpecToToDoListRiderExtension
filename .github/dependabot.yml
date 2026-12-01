@@ -1,0 +1,13 @@
+# Keeps the SHA-pinned GitHub Actions up to date: one grouped PR a week into Development, never straight into main.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: Development
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"

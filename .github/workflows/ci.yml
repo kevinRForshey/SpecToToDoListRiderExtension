@@ -1,0 +1,58 @@
+# Tests and verifies every pull request into main and every push to Development.
+# The "Test and verify" check is required by main's branch protection, so a PR can only merge when it passes.
+#
+# No secrets and a read-only token: this runs code from pull requests. Actions are pinned to commit SHAs
+# (the comment gives the release); Dependabot keeps them up to date.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [Development]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or PR makes an older run pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: Test and verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: 25
+
+      # Caches Gradle and the downloaded IDEs. Only runs on the default branch write the cache; the release
+      # workflow doesn't read it at all.
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          validate-wrappers: true
+
+      - name: Test
+        run: ./gradlew check
+
+      - name: Verify compatibility
+        run: ./gradlew verifyPlugin
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: reports
+          path: |
+            build/reports/
+            build/test-results/
+          if-no-files-found: ignore
+          retention-days: 7

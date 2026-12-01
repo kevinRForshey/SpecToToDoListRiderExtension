@@ -33,13 +33,21 @@ class SpecToDoService(private val project: Project) : Disposable {
         private set
     var model: SpecDocument? = null
         private set
-    private var editor: SpecEditor? = null
+    /** Editing operations on [model]; null when no spec is loaded. Use [edit] to change the model. */
+    var editor: SpecEditor? = null
+        private set
+
+    /** The spec's document, kept so the IDE-wide document listener is a cheap identity check. */
+    private var document: Document? = null
 
     /** The spec text changed outside the tool window while there were pending changes (FR-5). */
     var externallyChanged = false
         private set
 
-    /** Last error message to show in the UI, cleared on the next successful operation. */
+    /**
+     * Last error message to show in the UI, cleared on the next successful operation. Plain text that can contain
+     * file names, so escape it for HTML components; it always starts with fixed text, never with a file name.
+     */
     var lastError: String? = null
         private set
 
@@ -53,7 +61,7 @@ class SpecToDoService(private val project: Project) : Disposable {
     init {
         EditorFactory.getInstance().eventMulticaster.addDocumentListener(object : DocumentListener {
             override fun documentChanged(event: DocumentEvent) {
-                if (!writingDocument && event.document == document()) onExternalChange()
+                if (!writingDocument && event.document === document) onExternalChange()
             }
         }, this)
     }
@@ -65,7 +73,9 @@ class SpecToDoService(private val project: Project) : Disposable {
 
     private fun fire() = listeners.forEach { it() }
 
-    private fun document(): Document? = file?.takeIf { it.isValid }?.let { FileDocumentManager.getInstance().getDocument(it) }
+    /** Looks the document up again (it can change after the file is deleted, recreated or reloaded) and remembers it. */
+    private fun document(): Document? =
+        file?.takeIf { it.isValid }?.let { FileDocumentManager.getInstance().getDocument(it) }.also { document = it }
 
     // ------------------------------------------------------------------ loading (FR-1..FR-5)
 
@@ -84,6 +94,7 @@ class SpecToDoService(private val project: Project) : Disposable {
 
     fun close() {
         file = null
+        document = null
         model = null
         editor = null
         externallyChanged = false
@@ -97,7 +108,7 @@ class SpecToDoService(private val project: Project) : Disposable {
         if (doc == null) {
             model = null
             editor = null
-            lastError = file?.let { "Cannot read ${it.presentableUrl}" }
+            lastError = file?.let { "Cannot read the spec ${it.presentableUrl}" }
         } else {
             model = SpecParser.parse(doc.text).also { editor = SpecEditor(it) }
             lastError = null
@@ -133,9 +144,9 @@ class SpecToDoService(private val project: Project) : Disposable {
         val f = file ?: return false
         val m = model ?: return false
         val doc = document()
-        if (doc == null) return fail("Cannot open ${f.presentableUrl} for writing")
+        if (doc == null) return fail("Cannot open the spec ${f.presentableUrl} for writing")
         if (ReadonlyStatusHandler.getInstance(project).ensureFilesWritable(listOf(f)).hasReadonlyFiles() || !doc.isWritable) {
-            return fail("${f.name} is read-only; changes were kept but not saved")
+            return fail("Cannot save: ${f.name} is read-only. Your changes were kept but not saved.")
         }
 
         val newText = SpecSerializer.serialize(m) // documents always use '\n'; the file keeps its own separators
