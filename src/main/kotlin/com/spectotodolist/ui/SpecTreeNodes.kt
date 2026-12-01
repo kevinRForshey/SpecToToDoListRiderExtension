@@ -17,7 +17,7 @@ import javax.swing.tree.DefaultMutableTreeNode
 class ItemNode(val item: SpecItem, val showPath: Boolean) : CheckedTreeNode(item) {
     init {
         isChecked = item.status == SpecItem.Status.DONE
-        isEnabled = item.status != SpecItem.Status.NONE
+        isEnabled = true // FR-16a: every item is checkable
     }
 
     val key: String get() = "I:" + (item.path().drop(1) + item).joinToString("/") { "${it.kind}:${it.title}" }
@@ -69,7 +69,8 @@ class SpecTreeRenderer : CheckboxTree.CheckboxTreeCellRenderer(true) {
             }
             is ItemNode -> {
                 val item = value.item
-                threeStateCheckBox.isVisible = item.status != SpecItem.Status.NONE
+                threeStateCheckBox.isVisible = true
+                threeStateCheckBox.isEnabled = true
                 threeStateCheckBox.state = stateOf(item) // tri-state from the model, not from tree children (FR-9)
                 r.icon = KindStyle.icon(item.kind)
                 if (item.kind != ItemKind.SECTION) r.append(item.kind.displayName.uppercase() + "  ", KindStyle.badge(item.kind))

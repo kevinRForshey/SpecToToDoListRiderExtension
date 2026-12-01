@@ -22,6 +22,14 @@ class SpecEditor(val doc: SpecDocument) {
 
     /** Sets [item]'s own checkbox (if any) and every checkable descendant to [done]. Returns true if anything changed. */
     fun setChecked(item: SpecItem, done: Boolean): Boolean {
+        val heading = item.style as? ItemStyle.Heading
+        if (heading != null && item.checkableItems().none()) {
+            // FR-16a: a plain heading with nothing checkable beneath it gets its own checkbox.
+            item.style = heading.copy(hasCheckbox = true)
+            item.checked = done
+            item.modified = true
+            return true
+        }
         var changed = false
         for (it in item.checkableItems()) {
             if (it.checked != done) {

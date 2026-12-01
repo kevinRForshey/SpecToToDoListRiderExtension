@@ -126,6 +126,9 @@ Some description that is preserved.
 - FR-14: Clicking a checkbox toggles the item between done and not done (check and uncheck).
 - FR-15: Checking/unchecking a group applies the same state to every checkable descendant.
 - FR-16: A heading with its own checkbox (SF-4) toggles that checkbox as well as its descendants.
+- FR-16a: Every item shows a checkbox. Checking a heading that has no checkbox and no checkable descendants
+  adds an own checkbox to it (`## Title` → `## [x] Title`), so any heading can be tracked.
+- FR-16b: **Mark Done** / **Mark Not Done** actions (toolbar, context menu, `Space` toggles) apply to the selected item.
 
 ### 4.4 Editing
 
@@ -246,6 +249,8 @@ Save → `SpecSerializer` regenerates only modified lines, keeps original text f
 - [x] Task: Navigate to source (FR-12)
 - [x] Task: Expand / collapse and expansion persistence (FR-13)
 - [x] Task: Toolbar — open, reload, save, revert, auto-save, add, add child, edit, delete, move (FR-17..FR-27)
+- [x] Task: Checkbox on every item; checking a plain heading adds its own checkbox (FR-16a)
+- [x] Task: Mark Done / Mark Not Done actions in toolbar and context menu (FR-16b)
 - [x] Task: Item edit dialog (title, kind, heading vs task-list) (FR-18, FR-19)
 
 #### Feature: Actions

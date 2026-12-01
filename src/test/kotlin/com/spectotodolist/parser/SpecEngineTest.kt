@@ -148,6 +148,14 @@ class SpecEngineTest {
         assertTrue(SpecSerializer.serialize(doc).contains("### [x] Feature: Receipts"))
     }
 
+    @Test fun `FR-16a checking a plain heading adds its own checkbox`() {
+        val doc = SpecParser.parse("## Overview\nText\n### Epic: Empty\n")
+        val e = SpecEditor(doc)
+        assertTrue(e.setChecked(doc.find("Overview"), true))
+        assertEquals("## [x] Overview\nText\n### Epic: Empty\n", SpecSerializer.serialize(doc))
+        reparsesIdentically(doc)
+    }
+
     @Test fun `uppercase X is preserved when untouched and when rechecked`() {
         val doc = SpecParser.parse("- [X] a\n- [X] b\n")
         val e = SpecEditor(doc)

@@ -112,13 +112,6 @@ class SpecToDoPanel(private val project: Project) : SimpleToolWindowPanel(true, 
             add(ScrollPaneFactory.createScrollPane(tree, true), BorderLayout.CENTER)
         }
         setContent(body)
-
-        val toolbar = ActionManager.getInstance().createActionToolbar("SpecToDoToolbar", toolbarActions(), true)
-        toolbar.targetComponent = this
-        setToolbar(toolbar.component)
-        PopupHandler.installPopupMenu(tree, popupActions(), "SpecToDoPopup")
-
-        service.addListener(this) { ApplicationManager.getApplication().invokeLater({ refresh() }, project.disposed) }
     }
 
     // ------------------------------------------------------------------ refresh
@@ -313,6 +306,18 @@ class SpecToDoPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private val hasModel = { service.model != null }
     private val hasSelection = { selectedItem != null }
 
+    private fun setSelectedDone(done: Boolean) { // FR-16b
+        val item = selectedItem ?: return
+        service.edit { it.setChecked(item, done) }
+    }
+
+    private val markDoneAction = Act("Mark Done", AllIcons.Actions.Checked, { selectedItem?.let { it.status != SpecItem.Status.DONE } == true }) {
+        setSelectedDone(true)
+    }
+    private val markNotDoneAction = Act("Mark Not Done", AllIcons.Actions.Undo, { selectedItem?.let { it.status == SpecItem.Status.DONE || it.status == SpecItem.Status.PARTIAL } == true }) {
+        setSelectedDone(false)
+    }
+
     private val openAction = Act("Open Spec…", AllIcons.Actions.MenuOpen) { chooseSpec() }
     private val saveAction = Act("Save to Spec", AllIcons.Actions.MenuSaveall, { service.isDirty }) { save() }.also {
         it.registerCustomShortcutSet(ActionManager.getInstance().getAction("SaveAll").shortcutSet, tree)
@@ -382,6 +387,8 @@ class SpecToDoPanel(private val project: Project) : SimpleToolWindowPanel(true, 
         val cam = CommonActionsManager.getInstance()
         add(openAction); add(reloadAction); add(saveAction); add(revertAction)
         add(Separator.getInstance())
+        add(markDoneAction); add(markNotDoneAction)
+        add(Separator.getInstance())
         add(addAction); add(addChildAction); add(editAction); add(deleteAction); add(moveUpAction); add(moveDownAction)
         add(Separator.getInstance())
         add(filterGroup()); add(groupByKindAction)
@@ -396,12 +403,25 @@ class SpecToDoPanel(private val project: Project) : SimpleToolWindowPanel(true, 
     private fun popupActions() = DefaultActionGroup().apply {
         add(navigateAction)
         add(Separator.getInstance())
+        add(markDoneAction); add(markNotDoneAction)
+        add(Separator.getInstance())
         add(addAction); add(addChildAction); add(editAction); add(deleteAction)
         add(Separator.getInstance())
         add(moveUpAction); add(moveDownAction)
     }
 
     override fun dispose() = Unit
+
+    // Must come after every action property: Kotlin runs initializers in declaration order, and the actions
+    // would still be null if the toolbar were built in the first init block.
+    init {
+        val toolbar = ActionManager.getInstance().createActionToolbar("SpecToDoToolbar", toolbarActions(), true)
+        toolbar.targetComponent = this
+        setToolbar(toolbar.component)
+        PopupHandler.installPopupMenu(tree, popupActions(), "SpecToDoPopup")
+
+        service.addListener(this) { ApplicationManager.getApplication().invokeLater({ refresh() }, project.disposed) }
+    }
 
     companion object {
         const val TOOL_WINDOW_ID = "Spec ToDo"
