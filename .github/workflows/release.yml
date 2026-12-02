@@ -87,7 +87,22 @@ jobs:
           CERTIFICATE_CHAIN: ${{ secrets.CERTIFICATE_CHAIN }}
           PRIVATE_KEY: ${{ secrets.PRIVATE_KEY }}
           PRIVATE_KEY_PASSWORD: ${{ secrets.PRIVATE_KEY_PASSWORD }}
-        run: ./gradlew signPlugin verifyPluginSignature
+        # signPlugin silently SKIPS (and verifyPluginSignature has nothing to check) when the key is missing, so check
+        # the secrets up front and the signed zip afterwards.
+        run: |
+          missing=""
+          for name in CERTIFICATE_CHAIN PRIVATE_KEY PRIVATE_KEY_PASSWORD; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing signing secrets:$missing (Settings -> Secrets and variables -> Actions)"
+            exit 1
+          fi
+          ./gradlew signPlugin verifyPluginSignature
+          if ! ls build/distributions/*-signed.zip > /dev/null 2>&1; then
+            echo "::error::signPlugin produced no signed zip"
+            exit 1
+          fi
 
       # Uploaded before publishing, so the signed zip reaches the GitHub Release even if the Marketplace upload fails.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
