@@ -2,7 +2,7 @@ import * as assert from 'node:assert';
 import * as vscode from 'vscode';
 import { outline, parse, SpecItem } from '../../src/engine';
 import type { SpecTodoApi } from '../../src/extension';
-import type { ItemNode, TreeNode } from '../../src/specTreeProvider';
+import type { ItemNode, ListNode } from '../../src/specListModel';
 
 // The example spec (spec-fixtures/example.md, copied into the test workspace by .vscode-test.mjs).
 const EXAMPLE = [
@@ -23,11 +23,11 @@ suite('Spec ToDo List', () => {
         return item;
     };
     const nodeOf = (title: string): ItemNode => {
-        const node = api.provider.nodeFor(find(title));
+        const node = api.list.nodeFor(find(title));
         assert.ok(node, `"${title}" is not in the tree`);
         return node;
     };
-    const titles = (nodes: TreeNode[]): string[] => nodes.map(n => (n.type === 'item' ? n.item.title : n.kind.pluralName));
+    const titles = (nodes: ListNode[]): string[] => nodes.map(n => (n.type === 'item' ? n.item.title : n.kind.pluralName));
 
     suiteSetup(async () => {
         const ext = vscode.extensions.getExtension<SpecTodoApi>('kodewithkevin.spec-todo-list');
@@ -53,15 +53,15 @@ suite('Spec ToDo List', () => {
     });
 
     test('AC-1: the example shows Epic ▸ Feature ▸ Task ▸ subtasks', () => {
-        const roots = api.provider.getChildren();
+        const roots = api.list.getChildren();
         assert.deepStrictEqual(titles(roots), ['Product Spec']);
-        const epic = api.provider.getChildren(roots[0])[0] as ItemNode;
+        const epic = api.list.getChildren(roots[0])[0] as ItemNode;
         assert.strictEqual(epic.item.kind.name, 'EPIC');
-        const feature = api.provider.getChildren(epic)[0] as ItemNode;
+        const feature = api.list.getChildren(epic)[0] as ItemNode;
         assert.strictEqual(feature.item.kind.name, 'FEATURE');
-        assert.deepStrictEqual(titles(api.provider.getChildren(feature)), ['Integrate gateway', 'Double charge on retry']);
-        const task = api.provider.getChildren(feature)[0];
-        assert.deepStrictEqual(titles(api.provider.getChildren(task)), ['Sandbox account', 'Production keys']);
+        assert.deepStrictEqual(titles(api.list.getChildren(feature)), ['Integrate gateway', 'Double charge on retry']);
+        const task = api.list.getChildren(feature)[0];
+        assert.deepStrictEqual(titles(api.list.getChildren(task)), ['Sandbox account', 'Production keys']);
     });
 
     test('AC-2: checking "Production keys" and saving changes exactly one character', async () => {
@@ -130,11 +130,35 @@ suite('Spec ToDo List', () => {
 
     test('filter and group by kind', async () => {
         await vscode.commands.executeCommand('specTodo.filterDone');
-        assert.ok(api.provider.nodeFor(find('Sandbox account')));
-        assert.strictEqual(api.provider.nodeFor(find('Production keys')), undefined);
+        assert.ok(api.list.nodeFor(find('Sandbox account')));
+        assert.strictEqual(api.list.nodeFor(find('Production keys')), undefined);
         await vscode.commands.executeCommand('specTodo.filterAll');
         await vscode.commands.executeCommand('specTodo.groupByKind');
-        assert.deepStrictEqual(titles(api.provider.getChildren()), ['Epics', 'Features', 'Tasks', 'Subtasks', 'Bugs']);
+        assert.deepStrictEqual(titles(api.list.getChildren()), ['Epics', 'Features', 'Tasks', 'Subtasks', 'Bugs']);
+    });
+
+    test('the webview gets progress, item status and move flags', async () => {
+        await vscode.commands.executeCommand('specTodo.showHierarchy');
+        const state = api.viewState();
+        assert.strictEqual(state.hasSpec, true);
+        assert.strictEqual(state.fileName, 'SPEC.md');
+        assert.deepStrictEqual([state.done, state.total], [2, 5]);
+        const feature = state.roots[0].children[0].children[0];
+        assert.ok(feature.type === 'item');
+        assert.strictEqual(feature.status, 'partial');
+        assert.deepStrictEqual([feature.done, feature.total], [2, 4]);
+        const [task, bug] = feature.children;
+        assert.strictEqual(task.status, 'partial');
+        assert.strictEqual(task.canMoveUp, false);
+        assert.strictEqual(bug.canMoveUp, true);
+        assert.strictEqual(bug.line, 10);
+    });
+
+    test('commands accept a right-clicked row (data-vscode-context)', async () => {
+        const id = nodeOf('Production keys').id;
+        await vscode.commands.executeCommand('specTodo.markDone', { webviewSection: 'item', itemId: id });
+        assert.strictEqual(find('Production keys').checked, true);
+        assert.strictEqual(find('Integrate gateway').checked, true);
     });
 
     test('a stale tree element is not edited', async () => {

@@ -6,3 +6,4 @@ dist/
 *.vsix
 LICENSE
 NOTICE
+.ui-test/

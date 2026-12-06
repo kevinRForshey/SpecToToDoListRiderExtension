@@ -1,17 +1,26 @@
 import * as vscode from 'vscode';
 import { ItemKind, lineOf, SpecEditor, SpecItem, Status } from './engine';
-import { askChildStyle, askKind, askTitle, childKindFor } from './prompts';
 import { isSpecFile, SpecSession } from './specSession';
-import { ItemFilter, ItemNode, SpecTreeProvider, TreeNode, ViewMode } from './specTreeProvider';
+import { defaultChildKind, ItemFilter, ItemNode, SpecListModel, ViewMode } from './specListModel';
+import { SpecListView } from './specListView';
+import { AddRequest, FromWebview, MoveDirection, ViewState, WEBVIEW_COMMANDS } from './webview/protocol';
 
-export const VIEW_ID = 'specTodo.tree';
+export const VIEW_ID = SpecListView.viewType;
 
 /** What `activate` returns; the integration tests drive the extension through it. */
 export interface SpecTodoApi {
     readonly session: SpecSession;
-    readonly provider: SpecTreeProvider;
-    readonly view: vscode.TreeView<TreeNode>;
+    readonly list: SpecListModel;
+    readonly view: SpecListView;
+    /** The state last built for the webview. */
+    viewState(): ViewState;
 }
+
+/**
+ * How commands name the item they act on: a list node, the `data-vscode-context` of a right-clicked row
+ * (`{ itemId }`), an id, or nothing (the selected item).
+ */
+type ItemRef = ItemNode | { readonly itemId?: unknown } | string | undefined;
 
 export async function activate(context: vscode.ExtensionContext): Promise<SpecTodoApi> {
     const state = context.workspaceState;
@@ -19,51 +28,69 @@ export async function activate(context: vscode.ExtensionContext): Promise<SpecTo
         filter: state.get<ItemFilter>('specTodo.filter', 'all'),
         viewMode: state.get<ViewMode>('specTodo.viewMode', 'hierarchy'),
     });
+    const autoSave = () => vscode.workspace.getConfiguration('specTodo').get<boolean>('autoSave') === true;
 
     const session = new SpecSession(state);
-    const provider = new SpecTreeProvider(() => session.model, settings);
-    const view = vscode.window.createTreeView(VIEW_ID, {
-        treeDataProvider: provider,
-        showCollapseAll: true,
-        canSelectMany: false,
-        manageCheckboxStateManually: true, // FR-15 applies a group's state to its descendants itself
-    });
-    context.subscriptions.push(session, provider, view, vscode.window.registerFileDecorationProvider(provider));
+    const list = new SpecListModel(() => session.model, settings);
+    let selectedId: string | null = null;
+
+    const viewState = (): ViewState => {
+        const model = session.model;
+        const { filter, viewMode } = settings();
+        const [done, total] = model?.progress() ?? [0, 0];
+        const active = vscode.window.activeTextEditor?.document.uri;
+        return {
+            hasSpec: session.uri !== undefined,
+            fileName: session.uri?.path.split('/').pop(),
+            relativePath: session.uri && vscode.workspace.asRelativePath(session.uri),
+            dirty: session.isDirty,
+            autoSave: autoSave(),
+            error: session.error,
+            done, total, filter, viewMode,
+            activeMarkdown: active && isSpecFile(active) ? active.path.split('/').pop() : undefined,
+            kinds: ItemKind.entries.map(k => ({ name: k.name, label: k.displayName })),
+            roots: list.toView(),
+        };
+    };
+
+    const view = new SpecListView(context.extensionUri, viewState);
+    context.subscriptions.push(
+        session, view,
+        vscode.window.registerWebviewViewProvider(SpecListView.viewType, view),
+    );
 
     const setContext = (key: string, value: unknown) => vscode.commands.executeCommand('setContext', key, value);
 
-    /** Header (FR-11), dirty marker (FR-22), empty-state message and the context keys menus depend on. */
+    /** Rebuilds the list, pushes it to the webview and updates the context keys menus depend on. */
     const update = () => {
-        provider.refresh();
-        const model = session.model;
+        list.refresh();
+        view.update();
         const { filter, viewMode } = settings();
-        const parts: string[] = [];
-        if (session.uri) parts.push((session.isDirty ? '● ' : '') + session.uri.path.split('/').pop());
-        if (model) {
-            const [done, total] = model.progress();
-            parts.push(`${done} of ${total} done (${total === 0 ? 0 : Math.floor((done * 100) / total)}%)`);
-        }
-        if (filter !== 'all') parts.push(filter === 'open' ? 'open only' : 'done only');
-        view.description = parts.join(' · ');
-        view.message = session.error
-            ?? (model && provider.isEmpty ? (filter === 'all' ? 'This spec has no headings or task-list items.' : 'No items match the filter.') : undefined);
         void setContext('specTodo.hasSpec', session.uri !== undefined);
         void setContext('specTodo.dirty', session.isDirty);
         void setContext('specTodo.filter', filter);
         void setContext('specTodo.viewMode', viewMode);
     };
-    context.subscriptions.push(session.onDidChange(update));
+    context.subscriptions.push(
+        session.onDidChange(update),
+        vscode.window.onDidChangeActiveTextEditor(() => { if (!session.uri) view.update(); }),
+        vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('specTodo.autoSave')) view.update(); }),
+    );
 
-    const target = (node?: TreeNode): ItemNode | undefined => {
-        const n = node ?? view.selection[0];
-        return n?.type === 'item' && session.owns(n.item) ? n : undefined;
+    const target = (ref?: ItemRef): ItemNode | undefined => {
+        let id: unknown = selectedId;
+        if (typeof ref === 'string') id = ref;
+        else if (ref && 'type' in ref && ref.type === 'item') return session.owns(ref.item) ? ref : undefined;
+        else if (ref && 'itemId' in ref) id = ref.itemId;
+        const node = typeof id === 'string' ? list.nodeById(id) : undefined;
+        return node?.type === 'item' && session.owns(node.item) ? node : undefined;
     };
 
     /** Selects the item that will be on `line` once the edit has re-parsed. */
-    const selectLine = async (line: number) => {
+    const selectLine = (line: number) => {
         const item = session.model?.allItems().find(i => i.sourceLine === line);
-        const node = item && provider.nodeFor(item);
-        if (node) await view.reveal(node, { select: true, focus: true, expand: true });
+        const node = item && list.nodeFor(item);
+        if (node) { selectedId = node.id; view.post({ type: 'select', id: node.id }); }
     };
 
     /** Runs an edit that creates an item, then selects the new item. */
@@ -74,12 +101,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<SpecTo
             if (created instanceof SpecItem) line = lineOf(model, created);
             return created;
         });
-        if (line >= 0) await selectLine(line);
+        if (line >= 0) selectLine(line);
     };
 
-    const setDone = (node: TreeNode | undefined, done: boolean) => {
-        const t = target(node);
-        if (t) void session.mutate(e => e.setChecked(t.item, done));
+    const setDone = (ref: ItemRef, done: boolean) => {
+        const t = target(ref);
+        return t ? session.mutate(e => e.setChecked(t.item, done)) : undefined;
     };
 
     const command = (id: string, run: (...args: any[]) => unknown) =>
@@ -89,7 +116,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<SpecTo
 
     const openSpec = async (uri: vscode.Uri) => {
         await session.open(uri);
-        await vscode.commands.executeCommand(`${VIEW_ID}.focus`);
+        await view.show();
     };
 
     command('specTodo.chooseSpec', async () => {
@@ -116,73 +143,95 @@ export async function activate(context: vscode.ExtensionContext): Promise<SpecTo
     command('specTodo.filterDone', () => setSetting('specTodo.filter', 'done'));
     command('specTodo.groupByKind', () => setSetting('specTodo.viewMode', 'byKind'));
     command('specTodo.showHierarchy', () => setSetting('specTodo.viewMode', 'hierarchy'));
-    command('specTodo.expandAll', () => provider.expandAll());
+    command('specTodo.expandAll', () => view.post({ type: 'expandAll' }));
+    command('specTodo.collapseAll', () => view.post({ type: 'collapseAll' }));
+    command('specTodo.find', async () => { await view.show(); view.post({ type: 'focusSearch' }); });
 
-    command('specTodo.reveal', async (node?: TreeNode) => {
-        const t = target(node);
+    // FR-12: the list never opens the spec by itself; Go to Line does, on request.
+    command('specTodo.reveal', async (ref?: ItemRef) => {
+        const t = target(ref);
         if (!t || !session.uri || t.item.sourceLine < 0) return;
         const pos = new vscode.Position(t.item.sourceLine, 0);
-        await vscode.window.showTextDocument(session.uri, { selection: new vscode.Range(pos, pos), preserveFocus: node !== undefined, preview: true });
+        await vscode.window.showTextDocument(session.uri, { selection: new vscode.Range(pos, pos), preview: true });
     });
 
     // ---------------------------------------------------------------- checking off (FR-14..FR-16b)
 
-    context.subscriptions.push(view.onDidChangeCheckboxState(e => {
-        void session.mutate(editor => {
-            let changed = false;
-            for (const [node, state] of e.items) {
-                if (node.type === 'item') changed = editor.setChecked(node.item, state === vscode.TreeItemCheckboxState.Checked) || changed;
-            }
-            return changed;
-        }).then(() => provider.refresh()); // re-sync checkboxes VS Code flipped optimistically, also when nothing changed
-    }));
-    command('specTodo.markDone', (node?: TreeNode) => setDone(node, true));
-    command('specTodo.markNotDone', (node?: TreeNode) => setDone(node, false));
-    command('specTodo.toggle', (node?: TreeNode) => {
-        const t = target(node);
-        if (t) setDone(t, t.item.status !== Status.DONE);
+    command('specTodo.markDone', (ref?: ItemRef) => setDone(ref, true));
+    command('specTodo.markNotDone', (ref?: ItemRef) => setDone(ref, false));
+    command('specTodo.toggle', (ref?: ItemRef) => {
+        const t = target(ref);
+        return t ? setDone(t, t.item.status !== Status.DONE) : undefined;
     });
 
     // ---------------------------------------------------------------- editing (FR-17..FR-21a)
 
-    command('specTodo.addItem', async (node?: TreeNode) => { // FR-17
-        const anchor = target(node)?.item ?? null;
-        const headingSiblings = anchor ? anchor.isHeading : session.model?.root.childItems.some(i => i.isHeading) === true;
-        const title = await askTitle('Add Item');
-        if (!title) return;
-        const kind = await askKind('Add Item: kind', anchor?.kind ?? (headingSiblings ? ItemKind.SECTION : ItemKind.TASK), headingSiblings);
-        if (!kind) return;
-        await create(e => e.addSibling(anchor, title, kind));
-    });
-
-    command('specTodo.addChild', async (node?: TreeNode) => { // FR-18
-        const parent = target(node)?.item;
-        if (!parent) return;
-        let asHeading = false;
-        if (parent.isHeading && parent.style.type === 'heading' && parent.style.level < 6) {
-            const choice = await askChildStyle(`Add Child to "${parent.title}"`, parent.kind === ItemKind.EPIC);
-            if (choice === undefined) return;
-            asHeading = choice;
+    /** Opens the inline "new item" row in the list, with the kind and style the Rider plugin would default to. */
+    const beginAdd = async (anchor: ItemNode | undefined, asChild: boolean) => {
+        if (!session.model) return;
+        let request: AddRequest;
+        if (asChild) {
+            if (!anchor) return;
+            const parent = anchor.item;
+            const headingChoice = parent.isHeading && parent.style.type === 'heading' && parent.style.level < 6;
+            request = {
+                anchorId: anchor.id, asChild: true,
+                kind: defaultChildKind(parent.kind, parent.isCheckbox).name,
+                allowSection: headingChoice,
+                asHeading: headingChoice ? parent.kind === ItemKind.EPIC : null,
+            };
+        } else {
+            const headingSiblings = anchor ? anchor.item.isHeading : session.model.root.childItems.some(i => i.isHeading);
+            request = {
+                anchorId: anchor?.id ?? null, asChild: false,
+                kind: (anchor?.item.kind ?? (headingSiblings ? ItemKind.SECTION : ItemKind.TASK)).name,
+                allowSection: headingSiblings, asHeading: null,
+            };
         }
-        const title = await askTitle(`Add Child to "${parent.title}"`);
-        if (!title) return;
-        const kind = await askKind(`Add Child to "${parent.title}": kind`, childKindFor(parent.kind, parent.isCheckbox), false);
-        if (!kind) return;
-        await create(e => e.addChild(parent, title, kind, asHeading));
+        if (!view.isVisible) await view.show();
+        view.post({ type: 'beginAdd', request });
+    };
+
+    command('specTodo.addItem', (ref?: ItemRef) => beginAdd(target(ref), false)); // FR-17
+    command('specTodo.addChild', (ref?: ItemRef) => beginAdd(target(ref), true)); // FR-18
+
+    const add = async (request: AddRequest, rawTitle: string) => {
+        const title = rawTitle.trim();
+        const kind = ItemKind.fromName(request.kind);
+        if (!title || !kind) return;
+        const anchor = request.anchorId === null ? undefined : target(request.anchorId);
+        if (request.anchorId !== null && !anchor) return; // the list changed under the add row
+        if (request.asChild) {
+            const asHeading = request.asHeading === true;
+            if (kind === ItemKind.SECTION && !asHeading) return;
+            await create(e => e.addChild(anchor!.item, title, kind, asHeading));
+        } else {
+            if (kind === ItemKind.SECTION && !request.allowSection) return;
+            await create(e => e.addSibling(anchor?.item ?? null, title, kind));
+        }
+    };
+
+    command('specTodo.edit', async (ref?: ItemRef) => { // FR-19: inline in the list
+        const t = target(ref);
+        if (!t) return;
+        if (!view.isVisible) await view.show();
+        view.post({ type: 'beginEdit', id: t.id });
     });
 
-    command('specTodo.edit', async (node?: TreeNode) => { // FR-19
-        const item = target(node)?.item;
-        if (!item) return;
-        const title = await askTitle('Edit Item', item.title);
-        if (!title) return;
-        const kind = await askKind('Edit Item: kind', item.kind, item.isHeading);
-        if (!kind) return;
-        await session.mutate(e => { const renamed = e.rename(item, title); return e.setKind(item, kind) || renamed; });
-    });
+    const rename = (ref: ItemRef, title: string) => {
+        const t = target(ref);
+        if (t && title.trim()) void session.mutate(e => e.rename(t.item, title.trim()));
+    };
 
-    command('specTodo.delete', async (node?: TreeNode) => { // FR-20
-        const item = target(node)?.item;
+    const setKind = (ref: ItemRef, kindName: string) => {
+        const t = target(ref);
+        const kind = ItemKind.fromName(kindName);
+        if (!t || !kind || (kind === ItemKind.SECTION && !t.item.isHeading)) return;
+        void session.mutate(e => e.setKind(t.item, kind));
+    };
+
+    command('specTodo.delete', async (ref?: ItemRef) => { // FR-20
+        const item = target(ref)?.item;
         if (!item) return;
         const n = [...item.descendants()].length;
         const detail = n > 0 ? ` and its ${n} child item${n === 1 ? '' : 's'}` : '';
@@ -190,22 +239,27 @@ export async function activate(context: vscode.ExtensionContext): Promise<SpecTo
         if (ok === 'Delete') await session.mutate(e => e.delete(item));
     });
 
-    const structural = (id: string, op: (e: SpecEditor, item: SpecItem) => boolean) =>
-        command(id, async (node?: TreeNode) => {
-            const t = target(node);
-            if (!t) return;
-            let line = -1;
-            await session.mutate((e, model) => {
-                const changed = op(e, t.item);
-                if (changed) line = lineOf(model, t.item);
-                return changed;
-            });
-            if (line >= 0) await selectLine(line);
+    const structural = (op: (e: SpecEditor, item: SpecItem) => boolean) => async (ref?: ItemRef) => {
+        const t = target(ref);
+        if (!t) return;
+        let line = -1;
+        await session.mutate((e, model) => {
+            const changed = op(e, t.item);
+            if (changed) line = lineOf(model, t.item);
+            return changed;
         });
-    structural('specTodo.moveUp', (e, i) => e.move(i, true));
-    structural('specTodo.moveDown', (e, i) => e.move(i, false));
-    structural('specTodo.indent', (e, i) => e.indent(i));
-    structural('specTodo.outdent', (e, i) => e.outdent(i));
+        if (line >= 0) selectLine(line);
+    };
+    const moves: Record<MoveDirection, (ref?: ItemRef) => Promise<void>> = {
+        up: structural((e, i) => e.move(i, true)),
+        down: structural((e, i) => e.move(i, false)),
+        indent: structural((e, i) => e.indent(i)),
+        outdent: structural((e, i) => e.outdent(i)),
+    };
+    command('specTodo.moveUp', moves.up);
+    command('specTodo.moveDown', moves.down);
+    command('specTodo.indent', moves.indent);
+    command('specTodo.outdent', moves.outdent);
 
     // ---------------------------------------------------------------- saving (FR-23..FR-27)
 
@@ -220,9 +274,28 @@ export async function activate(context: vscode.ExtensionContext): Promise<SpecTo
     command('specTodo.enableAutoSave', async () => { await setAutoSave(true); await session.save(); });
     command('specTodo.disableAutoSave', () => setAutoSave(false));
 
+    // ---------------------------------------------------------------- messages from the list webview
+
+    context.subscriptions.push(view.onDidReceiveMessage((msg: FromWebview) => {
+        switch (msg.type) {
+            case 'select': selectedId = msg.id; break;
+            case 'setChecked': setDone(msg.id, msg.done); break;
+            case 'reveal': void vscode.commands.executeCommand('specTodo.reveal', msg.id); break;
+            case 'rename': rename(msg.id, msg.title); break;
+            case 'setKind': setKind(msg.id, msg.kind); break;
+            case 'add': void add(msg.request, msg.title); break;
+            case 'requestAdd': void beginAdd(msg.anchorId === null ? undefined : target(msg.anchorId), msg.asChild); break;
+            case 'delete': void vscode.commands.executeCommand('specTodo.delete', msg.id); break;
+            case 'move': void moves[msg.direction]?.(msg.id); break;
+            case 'setFilter': if (['all', 'open', 'done'].includes(msg.filter)) void setSetting('specTodo.filter', msg.filter); break;
+            case 'setViewMode': if (['hierarchy', 'byKind'].includes(msg.viewMode)) void setSetting('specTodo.viewMode', msg.viewMode); break;
+            case 'command': if ((WEBVIEW_COMMANDS as readonly string[]).includes(msg.command)) void vscode.commands.executeCommand(msg.command); break;
+        }
+    }));
+
     update();
     await session.restore();
-    return { session, provider, view };
+    return { session, list, view, viewState };
 }
 
 export function deactivate(): void {}

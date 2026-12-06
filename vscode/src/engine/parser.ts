@@ -14,7 +14,12 @@ const KIND_PREFIX = new RegExp(
 );
 
 /** Kotlin's `trimEnd(' ', '\t')`. */
-const trimSpacesEnd = (s: string): string => s.replace(/[ \t]+$/, '');
+const trimSpacesEnd = (s: string): string => {
+    // A loop, not /[ \t]+$/: that regex is quadratic on long runs of spaces followed by other text (NFR-3).
+    let end = s.length;
+    while (end > 0 && (s[end - 1] === ' ' || s[end - 1] === '\t')) end--;
+    return s.slice(0, end);
+};
 
 /**
  * Parses Markdown into a SpecDocument (spec §3).
