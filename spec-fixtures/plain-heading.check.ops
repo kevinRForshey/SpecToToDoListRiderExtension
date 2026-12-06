@@ -1,0 +1,2 @@
+# FR-16a: checking a plain heading adds its own checkbox
+check | Overview | true

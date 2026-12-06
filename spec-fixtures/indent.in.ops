@@ -1,0 +1,2 @@
+# FR-21a: indent carries owned text and children, and the inferred kind follows
+indent | B

@@ -11,3 +11,15 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: "ci"
+
+  # The VS Code extension's dev dependencies. Grouped, weekly, into Development.
+  - package-ecosystem: npm
+    directory: /vscode
+    target-branch: Development
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: ["*"]
+    commit-message:
+      prefix: "vscode"

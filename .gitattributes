@@ -1,0 +1,2 @@
+# Shared engine fixtures: byte-exact, including CRLF cases. Never let git convert line endings.
+spec-fixtures/** -text

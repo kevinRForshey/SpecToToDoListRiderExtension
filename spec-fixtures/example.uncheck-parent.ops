@@ -1,0 +1,2 @@
+# AC-3: unchecking a parent unchecks its descendants
+check | Integrate gateway | false

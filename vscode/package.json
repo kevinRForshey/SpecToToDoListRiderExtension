@@ -1,0 +1,194 @@
+{
+  "name": "spec-todo-list",
+  "displayName": "Spec ToDo List",
+  "description": "Turn a Markdown spec into an interactive ToDo list: check items off, add, edit and reorder them, and the spec file stays the source of truth.",
+  "version": "0.1.0",
+  "publisher": "kodewithkevin",
+  "license": "Apache-2.0",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kevinRForshey/SpecToToDoListRiderExtension.git",
+    "directory": "vscode"
+  },
+  "engines": {
+    "vscode": "^1.90.0",
+    "node": ">=22"
+  },
+  "categories": ["Other"],
+  "keywords": ["markdown", "todo", "spec", "task list", "checklist"],
+  "main": "./dist/extension.js",
+  "activationEvents": [],
+  "scripts": {
+    "bundle": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --target=node20",
+    "build": "npm run bundle -- --sourcemap",
+    "vscode:prepublish": "npm run bundle -- --minify",
+    "lint": "tsc --noEmit -p .",
+    "test": "vitest run",
+    "test:integration": "npm run build && tsc -p . && vscode-test",
+    "package": "node scripts/package.mjs"
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        { "id": "specTodo", "title": "Spec ToDo", "icon": "media/specTodo.svg" }
+      ]
+    },
+    "views": {
+      "specTodo": [
+        { "id": "specTodo.tree", "name": "ToDo List", "icon": "media/specTodo.svg", "contextualTitle": "Spec ToDo" }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "specTodo.tree",
+        "contents": "No spec is open.\n[Open Current File as ToDo List](command:specTodo.openSpec)\n[Choose Spec…](command:specTodo.chooseSpec)\nA spec is a Markdown file with headings and task-list items (`- [ ] …`).",
+        "when": "!specTodo.hasSpec"
+      }
+    ],
+    "commands": [
+      { "command": "specTodo.openSpec", "title": "Open as ToDo List", "category": "Spec ToDo", "icon": "$(checklist)" },
+      { "command": "specTodo.chooseSpec", "title": "Choose Spec…", "category": "Spec ToDo", "icon": "$(folder-opened)" },
+      { "command": "specTodo.reload", "title": "Reload", "category": "Spec ToDo", "icon": "$(refresh)" },
+      { "command": "specTodo.filterAll", "title": "Show All Items", "category": "Spec ToDo" },
+      { "command": "specTodo.filterOpen", "title": "Show Open Items Only", "category": "Spec ToDo" },
+      { "command": "specTodo.filterDone", "title": "Show Done Items Only", "category": "Spec ToDo" },
+      { "command": "specTodo.groupByKind", "title": "Group by Kind", "category": "Spec ToDo", "icon": "$(list-tree)" },
+      { "command": "specTodo.showHierarchy", "title": "Show Hierarchy", "category": "Spec ToDo", "icon": "$(list-flat)" },
+      { "command": "specTodo.expandAll", "title": "Expand All", "category": "Spec ToDo", "icon": "$(expand-all)" },
+      { "command": "specTodo.reveal", "title": "Go to Line", "category": "Spec ToDo", "icon": "$(go-to-file)" },
+      { "command": "specTodo.toggle", "title": "Toggle Done", "category": "Spec ToDo" },
+      { "command": "specTodo.markDone", "title": "Mark Done", "category": "Spec ToDo", "icon": "$(check)" },
+      { "command": "specTodo.markNotDone", "title": "Mark Not Done", "category": "Spec ToDo", "icon": "$(circle-large-outline)" },
+      { "command": "specTodo.addItem", "title": "Add Item…", "category": "Spec ToDo", "icon": "$(add)" },
+      { "command": "specTodo.addChild", "title": "Add Child…", "category": "Spec ToDo", "icon": "$(diff-added)" },
+      { "command": "specTodo.edit", "title": "Edit…", "category": "Spec ToDo", "icon": "$(edit)" },
+      { "command": "specTodo.delete", "title": "Delete…", "category": "Spec ToDo", "icon": "$(trash)" },
+      { "command": "specTodo.moveUp", "title": "Move Up", "category": "Spec ToDo", "icon": "$(arrow-up)" },
+      { "command": "specTodo.moveDown", "title": "Move Down", "category": "Spec ToDo", "icon": "$(arrow-down)" },
+      { "command": "specTodo.indent", "title": "Indent", "category": "Spec ToDo", "icon": "$(arrow-right)" },
+      { "command": "specTodo.outdent", "title": "Outdent", "category": "Spec ToDo", "icon": "$(arrow-left)" },
+      { "command": "specTodo.save", "title": "Save Spec", "category": "Spec ToDo", "icon": "$(save)" },
+      { "command": "specTodo.revert", "title": "Revert Unsaved Changes…", "category": "Spec ToDo", "icon": "$(discard)" },
+      { "command": "specTodo.enableAutoSave", "title": "Turn Auto-Save On", "category": "Spec ToDo" },
+      { "command": "specTodo.disableAutoSave", "title": "Turn Auto-Save Off", "category": "Spec ToDo" }
+    ],
+    "submenus": [
+      { "id": "specTodo.filterMenu", "label": "Filter", "icon": "$(filter)" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "specTodo.addItem", "when": "view == specTodo.tree && specTodo.hasSpec", "group": "navigation@1" },
+        { "command": "specTodo.save", "when": "view == specTodo.tree && specTodo.dirty", "group": "navigation@2" },
+        { "submenu": "specTodo.filterMenu", "when": "view == specTodo.tree && specTodo.hasSpec", "group": "navigation@3" },
+        { "command": "specTodo.groupByKind", "when": "view == specTodo.tree && specTodo.hasSpec && specTodo.viewMode != byKind", "group": "navigation@4" },
+        { "command": "specTodo.showHierarchy", "when": "view == specTodo.tree && specTodo.hasSpec && specTodo.viewMode == byKind", "group": "navigation@4" },
+        { "command": "specTodo.expandAll", "when": "view == specTodo.tree && specTodo.hasSpec", "group": "navigation@5" },
+        { "command": "specTodo.chooseSpec", "when": "view == specTodo.tree", "group": "1_spec@1" },
+        { "command": "specTodo.reload", "when": "view == specTodo.tree && specTodo.hasSpec", "group": "1_spec@2" },
+        { "command": "specTodo.revert", "when": "view == specTodo.tree && specTodo.dirty", "group": "2_save@1" },
+        { "command": "specTodo.enableAutoSave", "when": "view == specTodo.tree && !config.specTodo.autoSave", "group": "2_save@2" },
+        { "command": "specTodo.disableAutoSave", "when": "view == specTodo.tree && config.specTodo.autoSave", "group": "2_save@2" }
+      ],
+      "specTodo.filterMenu": [
+        { "command": "specTodo.filterAll", "group": "1@1" },
+        { "command": "specTodo.filterOpen", "group": "1@2" },
+        { "command": "specTodo.filterDone", "group": "1@3" }
+      ],
+      "view/item/context": [
+        { "command": "specTodo.addChild", "when": "view == specTodo.tree && viewItem =~ /\\bitem\\b/", "group": "inline@1" },
+        { "command": "specTodo.edit", "when": "view == specTodo.tree && viewItem =~ /\\bitem\\b/", "group": "inline@2" },
+        { "command": "specTodo.reveal", "when": "view == specTodo.tree && viewItem =~ /\\bitem\\b/", "group": "0_nav@1" },
+        { "command": "specTodo.markDone", "when": "view == specTodo.tree && viewItem =~ /\\bnotDone\\b/", "group": "1_status@1" },
+        { "command": "specTodo.markNotDone", "when": "view == specTodo.tree && viewItem =~ /\\bdone\\b/", "group": "1_status@2" },
+        { "command": "specTodo.addItem", "when": "view == specTodo.tree && viewItem =~ /\\bitem\\b/", "group": "2_add@1" },
+        { "command": "specTodo.addChild", "when": "view == specTodo.tree && viewItem =~ /\\bitem\\b/", "group": "2_add@2" },
+        { "command": "specTodo.edit", "when": "view == specTodo.tree && viewItem =~ /\\bitem\\b/", "group": "3_edit@1" },
+        { "command": "specTodo.delete", "when": "view == specTodo.tree && viewItem =~ /\\bitem\\b/", "group": "3_edit@2" },
+        { "command": "specTodo.moveUp", "when": "view == specTodo.tree && viewItem =~ /\\bcanMoveUp\\b/", "group": "4_move@1" },
+        { "command": "specTodo.moveDown", "when": "view == specTodo.tree && viewItem =~ /\\bcanMoveDown\\b/", "group": "4_move@2" },
+        { "command": "specTodo.indent", "when": "view == specTodo.tree && viewItem =~ /\\bcanIndent\\b/", "group": "4_move@3" },
+        { "command": "specTodo.outdent", "when": "view == specTodo.tree && viewItem =~ /\\bcanOutdent\\b/", "group": "4_move@4" }
+      ],
+      "editor/title": [
+        { "command": "specTodo.openSpec", "when": "resourceLangId == markdown", "group": "navigation@90" }
+      ],
+      "editor/title/context": [
+        { "command": "specTodo.openSpec", "when": "resourceLangId == markdown" }
+      ],
+      "explorer/context": [
+        { "command": "specTodo.openSpec", "when": "resourceLangId == markdown", "group": "navigation@90" }
+      ],
+      "commandPalette": [
+        { "command": "specTodo.reload", "when": "specTodo.hasSpec" },
+        { "command": "specTodo.filterAll", "when": "specTodo.hasSpec" },
+        { "command": "specTodo.filterOpen", "when": "specTodo.hasSpec" },
+        { "command": "specTodo.filterDone", "when": "specTodo.hasSpec" },
+        { "command": "specTodo.groupByKind", "when": "specTodo.hasSpec && specTodo.viewMode != byKind" },
+        { "command": "specTodo.showHierarchy", "when": "specTodo.hasSpec && specTodo.viewMode == byKind" },
+        { "command": "specTodo.expandAll", "when": "specTodo.hasSpec" },
+        { "command": "specTodo.reveal", "when": "focusedView == specTodo.tree" },
+        { "command": "specTodo.toggle", "when": "focusedView == specTodo.tree" },
+        { "command": "specTodo.markDone", "when": "focusedView == specTodo.tree" },
+        { "command": "specTodo.markNotDone", "when": "focusedView == specTodo.tree" },
+        { "command": "specTodo.addItem", "when": "specTodo.hasSpec" },
+        { "command": "specTodo.addChild", "when": "focusedView == specTodo.tree" },
+        { "command": "specTodo.edit", "when": "focusedView == specTodo.tree" },
+        { "command": "specTodo.delete", "when": "focusedView == specTodo.tree" },
+        { "command": "specTodo.moveUp", "when": "focusedView == specTodo.tree" },
+        { "command": "specTodo.moveDown", "when": "focusedView == specTodo.tree" },
+        { "command": "specTodo.indent", "when": "focusedView == specTodo.tree" },
+        { "command": "specTodo.outdent", "when": "focusedView == specTodo.tree" },
+        { "command": "specTodo.save", "when": "specTodo.dirty" },
+        { "command": "specTodo.revert", "when": "specTodo.dirty" },
+        { "command": "specTodo.enableAutoSave", "when": "!config.specTodo.autoSave" },
+        { "command": "specTodo.disableAutoSave", "when": "config.specTodo.autoSave" }
+      ]
+    },
+    "keybindings": [
+      { "command": "specTodo.toggle", "key": "space", "when": "focusedView == specTodo.tree" },
+      { "command": "specTodo.addItem", "key": "insert", "mac": "cmd+n", "when": "focusedView == specTodo.tree" },
+      { "command": "specTodo.addChild", "key": "shift+insert", "mac": "cmd+shift+n", "when": "focusedView == specTodo.tree" },
+      { "command": "specTodo.edit", "key": "f2", "mac": "enter", "when": "focusedView == specTodo.tree" },
+      { "command": "specTodo.delete", "key": "delete", "mac": "cmd+backspace", "when": "focusedView == specTodo.tree" },
+      { "command": "specTodo.moveUp", "key": "alt+up", "when": "focusedView == specTodo.tree" },
+      { "command": "specTodo.moveDown", "key": "alt+down", "when": "focusedView == specTodo.tree" },
+      { "command": "specTodo.indent", "key": "alt+right", "when": "focusedView == specTodo.tree" },
+      { "command": "specTodo.outdent", "key": "alt+left", "when": "focusedView == specTodo.tree" },
+      { "command": "specTodo.save", "key": "ctrl+s", "mac": "cmd+s", "when": "focusedView == specTodo.tree && specTodo.dirty" }
+    ],
+    "configuration": {
+      "title": "Spec ToDo List",
+      "properties": {
+        "specTodo.autoSave": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Save the spec after every change made from the ToDo list. When off, changes stay unsaved in the editor until you save (or revert) them."
+        }
+      }
+    },
+    "colors": [
+      { "id": "specTodo.kind.epic", "description": "Icon colour for Epic items.", "defaults": { "light": "#8E44AD", "dark": "#B07CD8", "highContrast": "#B07CD8", "highContrastLight": "#8E44AD" } },
+      { "id": "specTodo.kind.feature", "description": "Icon colour for Feature items.", "defaults": { "light": "#2471A3", "dark": "#5DADE2", "highContrast": "#5DADE2", "highContrastLight": "#2471A3" } },
+      { "id": "specTodo.kind.story", "description": "Icon colour for Story items.", "defaults": { "light": "#138D75", "dark": "#48C9B0", "highContrast": "#48C9B0", "highContrastLight": "#138D75" } },
+      { "id": "specTodo.kind.task", "description": "Icon colour for Task items.", "defaults": { "light": "#239B56", "dark": "#58D68D", "highContrast": "#58D68D", "highContrastLight": "#239B56" } },
+      { "id": "specTodo.kind.subtask", "description": "Icon colour for Subtask items.", "defaults": { "light": "#6E8B74", "dark": "#9DB8A3", "highContrast": "#9DB8A3", "highContrastLight": "#6E8B74" } },
+      { "id": "specTodo.kind.bug", "description": "Icon colour for Bug items.", "defaults": { "light": "#C0392B", "dark": "#EC7063", "highContrast": "#EC7063", "highContrastLight": "#C0392B" } },
+      { "id": "specTodo.kind.chore", "description": "Icon colour for Chore items.", "defaults": { "light": "#707B7C", "dark": "#AAB7B8", "highContrast": "#AAB7B8", "highContrastLight": "#707B7C" } },
+      { "id": "specTodo.kind.milestone", "description": "Icon colour for Milestone items.", "defaults": { "light": "#B9770E", "dark": "#F5B041", "highContrast": "#F5B041", "highContrastLight": "#B9770E" } },
+      { "id": "specTodo.kind.section", "description": "Icon colour for plain section headings.", "defaults": { "light": "#95A5A6", "dark": "#7F8C8D", "highContrast": "#AAB7B8", "highContrastLight": "#707B7C" } }
+    ]
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^22.20.7",
+    "@types/vscode": "1.90.0",
+    "@vscode/test-cli": "^0.0.15",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "mocha": "^12.0.3",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,3 @@
+# FR-21: move a task-list item up, then a heading section down
+move | Double charge on retry | up
+move | Payment | down

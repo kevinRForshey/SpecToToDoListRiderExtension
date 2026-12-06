@@ -1,0 +1,3 @@
+# FR-18: a task-list child goes before sub-headings, a heading child goes at the end
+addChild | A | direct task | TASK | task
+addChild | A | C | FEATURE | heading

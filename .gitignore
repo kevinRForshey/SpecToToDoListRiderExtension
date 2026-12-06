@@ -11,3 +11,7 @@ out/
 *.key
 *.crt
 .signing/
+
+# Personal Claude Code settings
+.claude/settings.local.json
+.claude/.headroom_wrap_marker.json

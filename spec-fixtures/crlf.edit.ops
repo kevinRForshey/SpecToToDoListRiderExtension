@@ -1,0 +1,3 @@
+# Regenerated lines in a CRLF document get CRLF
+check | a | true
+addSibling | a | b | TASK

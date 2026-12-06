@@ -1,0 +1,8 @@
+Section:Product Spec
+  Epic:Checkout
+    Feature:Payment
+      Task:Integrate gateway [x]
+        Subtask:Sandbox account [x]
+        Subtask:Production keys [ ]
+      Bug:Double charge on retry [ ]
+    Feature:Receipts [ ]

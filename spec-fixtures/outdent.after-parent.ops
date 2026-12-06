@@ -1,0 +1,2 @@
+# FR-21a: outdent goes after the parent subtree and keeps explicit kinds
+outdent | X

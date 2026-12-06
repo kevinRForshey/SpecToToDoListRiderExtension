@@ -1,0 +1,3 @@
+# FR-21a: indent then outdent restores the original text
+indent | B
+outdent | B

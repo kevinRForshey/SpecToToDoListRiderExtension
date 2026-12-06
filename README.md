@@ -1,6 +1,7 @@
 # Spec To ToDo List
 
 A [Kode With Kevin](https://github.com/kevinRForshey) (KWK) plugin for JetBrains Rider and other IntelliJ-based IDEs (2026.3 or newer).
+A Visual Studio Code version lives in [`vscode/`](vscode/README.md).
 
 Write your plan as a Markdown spec, the way you would for spec-driven development, and the plugin turns it into a
 ToDo list you can check off and edit right in the IDE. The spec file stays the single source of truth: every change
